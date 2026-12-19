@@ -7,7 +7,7 @@ original = original.replace(/'\.\/jet-model\.ts\?v=[a-f\d]+'/g, JSON.stringify(n
 original = original.replace(/'\.\/cockpit\.ts\?v=[a-f\d]+'/g, JSON.stringify(new URL('../reference/cockpit.runtime.js', import.meta.url).href))
 const { createScene: referenceScene } = await import('data:text/javascript;base64,'+Buffer.from(original).toString('base64'))
 const metadata=JSON.parse(await readFile(new URL('../reference/share-metadata.json',import.meta.url),'utf8'))
-const params={...metadata.fragment.variants[0].story.values}
+const params={...metadata.fragment.variants[0].story.values,stunts:false,stockModel:true}
 const local=createScene(params),reference=referenceScene(params),results=[]
 local.resize(427,267);reference.resize(427,267)
 for(const view of ['top','chase','cockpit']) {

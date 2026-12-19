@@ -8,6 +8,7 @@
 .touch .topbar nav{gap:4px}.touch .topbar nav button{padding:4px 7px;font-size:9px;height:30px;min-height:30px;border-radius:0}.touch .topbar nav #pause-toggle{display:block}.touch #view-label{font-size:9px}
 #flight.touch .combat-hud{top:49px;left:max(12px,env(safe-area-inset-left));width:192px}#flight.touch #pixel-hud{width:192px;height:25px}
 #flight.touch .passive-panel{top:46px;bottom:auto;right:max(12px,env(safe-area-inset-right));width:108px;max-height:26%;background:#0b233a66;border:0}
+.passive-panel #passive-list .disabled{color:#f0a7c4}
 .touch .passive-panel summary{font-size:8px;padding:5px 7px}.touch .passive-panel #passive-list{font-size:8px;padding:5px 7px;gap:5px}
 #flight.touch .radar-wrap{left:auto;right:max(14px,env(safe-area-inset-right));bottom:68px;transform:scale(.48);transform-origin:bottom right}.touch .radar-wrap>span{font-size:9px}
 #flight.touch .hint{top:auto;bottom:9px;left:50%;max-width:56%;width:max-content;font-size:8px;line-height:1.4;margin:0;text-align:center}
@@ -16,10 +17,8 @@
 #flight .touch-controls{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));bottom:max(13px,env(safe-area-inset-bottom));gap:8px;align-items:flex-end}
 .touch-left,.touch-right{display:flex;align-items:flex-end;gap:7px}.touch-right{margin-left:auto}
 #flight .touch-controls button{width:46px;height:42px;min-height:42px;padding:3px;font-size:9px;border-radius:0;background:#0b2139a6;border:1px solid #c4e2ea66;touch-action:none}
-#flight .touch-controls #touch-roll{border-color:#f4d19199;color:#ffe1ac;background:#403623a3}
 #flight .touch-controls #touch-boost{background:#a63e16b0;border-color:#ffa770b0;color:#ffe6c5}
 #flight .touch-controls button.pressed{background:#438798bc;border-color:#d7fffa}
-#flight .touch-controls #touch-roll.cooling{opacity:.48}
 #flight.portrait-landscape{position:fixed;width:100dvh;height:100vw;min-height:0;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);transform-origin:center}
 #flight.touch .settings{width:min(310px,80%);font-size:10px}#flight.touch .panel-head{padding:10px 15px}#flight.touch .panel-head h2{font-size:16px}#flight.touch .panel-body{padding:10px 15px}#flight.touch .panel-footer{padding:8px 15px}
 #flight.touch .upgrade-screen{padding:12px 24px}#flight.touch .upgrade-dialog{width:min(640px,100%)}#flight.touch .upgrade-dialog>small{font-size:8px}#flight.touch .upgrade-dialog h1{font-size:18px;margin:7px 0}#flight.touch .upgrade-dialog>p{font-size:9px;margin:5px 0}
@@ -28,7 +27,6 @@
 #flight.touch .dialog{padding:19px 25px;width:min(320px,80%)}#flight.touch .dialog h1{font-size:19px;margin:9px 0}#flight.touch .dialog p{font-size:10px;margin:10px 0}#flight.touch .dialog button{padding:8px;min-height:34px;font-size:11px}#flight.touch .result-score{font-size:26px;margin:12px 0}
 @media(max-width:560px){#flight:not(.touch) .combat-hud{left:14px;top:65px;width:288px}#flight:not(.touch) #pixel-hud{width:288px;height:37.5px}}
 @media(max-height:340px){#flight.touch .upgrade-card{min-height:130px}#flight.touch .upgrade-dialog h1{font-size:16px}#flight.touch .upgrade-choices{margin:8px 0}}
-
 /* v1.5: clear upper-left instruments, larger radar and two-hand phone controls. */
 #weather{position:absolute;display:block;pointer-events:none;image-rendering:pixelated;z-index:1}
 #flight.in-combat .identity{display:none}
@@ -48,11 +46,10 @@
 #flight.touch.in-combat .radar-wrap>span{top:99px;left:-7px;width:108px;font-size:7px}
 #flight.touch.in-combat .passive-panel{top:44px}
 #flight .touch-right{gap:8px;align-self:end}
-#flight .touch-controls #touch-roll,#flight .touch-controls #touch-boost{width:54px;height:48px;min-height:48px}
+#flight .touch-controls #touch-boost{width:54px;height:48px;min-height:48px}
 #flight.touch .hint{max-width:46%;font-size:7px;bottom:8px}
 #flight.touch .message{top:60px}
 @media(max-width:560px){#flight:not(.touch).in-combat .combat-hud{top:10px;width:288px;left:14px}#flight:not(.touch) #pixel-hud{width:288px;height:57px}}
-
 /* Flight stick: pull back to climb, push forward to descend; diagonals combine axes. */
 #flight .touch-left{display:block}
 .flight-stick{--stick-x:0px;--stick-y:0px;position:relative;width:116px;height:116px;border:1px solid #b8dce879;border-radius:50%;background:radial-gradient(circle,#153b4b87 0 28%,#0a243bb0 29% 63%,#37657873 64% 66%,#0a243bb0 67%);box-shadow:inset 0 0 0 5px #05233775;pointer-events:auto;touch-action:none;color:#d2e7df}
@@ -64,17 +61,84 @@
 .stick-knob{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(calc(-50% + var(--stick-x)),calc(-50% + var(--stick-y)));background:#477487cf;border:2px solid #b4d9dd;border-radius:50%;box-shadow:0 3px 0 #041a2d99,inset 0 0 0 5px #17394d73;pointer-events:none}
 .flight-stick.engaged{border-color:#f1d09e}.flight-stick.engaged .stick-knob{border-color:#ffe5b5;background:#628e99}
 .environment-note{font-size:10px;line-height:1.7;color:#8eacbd;margin:-4px 0 16px}
-
 .upgrade-actions{display:flex;justify-content:center;align-items:center;gap:12px;margin:0 0 15px}
 #upgrade-refresh{border-radius:0;border-color:#8dbbb9;color:#d1eee6;background:#17434d;font-size:12px;padding:7px;width:42px;height:42px;position:relative}
 #upgrade-refresh:hover,#upgrade-refresh:focus-visible{background:#2d6770;border-color:#ffe4b3}
 #flight.touch .upgrade-actions{gap:8px;margin:0 0 8px}
 #flight.touch #upgrade-refresh{padding:6px;width:36px;height:36px;min-height:36px}
 #flight.touch .upgrade-choices{margin-bottom:8px}
-
 #upgrade-refresh svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #upgrade-refresh:after{content:attr(data-remaining);position:absolute;right:2px;bottom:0;font-family:var(--pixel-font);font-size:9px;color:#ffe0a5}
 #upgrade-refresh:disabled{cursor:default;opacity:.35}
 #tilt-toggle{display:none}
 #flight.touch .topbar nav #tilt-toggle{display:block;min-width:57px;font-size:9px;padding:4px 7px}
 #flight.touch #tilt-toggle[aria-pressed=true]{color:#a2e8d5;border-color:#78c6b8;background:#123f45d9}
+#ad-revive-note{font-size:10px;margin:7px 0 10px;line-height:1.5;color:#afd9ce}
+@media(max-height:520px){#flight .result.dialog{padding:12px 22px;max-height:calc(100% - 16px);overflow:auto}#flight .result.dialog h1{font-size:18px;margin:6px 0}#flight .result.dialog .result-score{font-size:24px;margin:6px 0}#flight .result.dialog #final-detail{margin:5px 0;font-size:10px}#flight .result.dialog #ad-revive-note{margin:6px 0;font-size:9px}#flight .result.dialog button{padding:6px;margin-top:6px;min-height:30px}}
+
+/* Equipment shown on the native upgrade cards. No extra click target. */
+#upgrade-screen .upgrade-model,#gear-gallery canvas{
+  image-rendering:pixelated;background-color:#102637;
+  background-image:linear-gradient(#98bac210 1px,transparent 1px),linear-gradient(90deg,#98bac210 1px,transparent 1px);
+  background-size:16px 16px;background-position:center center
+}
+#upgrade-screen .upgrade-model{display:block;pointer-events:none;width:100%;height:136px;object-fit:contain;grid-column:1/-1;box-shadow:inset 0 0 0 1px #7599ad52}
+#upgrade-screen .upgrade-card>strong{margin:13px 0 6px}
+#upgrade-screen .upgrade-card>p{margin:10px 0 2px}
+#upgrade-screen .upgrade-card:is(:hover,:focus-visible) .upgrade-model{background-color:#153348;box-shadow:inset 0 0 0 1px #d8b477aa}
+#flight.touch #upgrade-screen .upgrade-card{padding:7px 9px}
+#flight.touch #upgrade-screen .upgrade-card>strong{margin:6px 0 3px}
+#flight.touch #upgrade-screen .upgrade-card>p{margin:5px 0 0;font-size:10px;line-height:1.4}
+#flight.touch #upgrade-screen .upgrade-model{height:clamp(54px,19vmin,108px)}
+#flight.touch #upgrade-screen{padding:5px 14px}
+#flight.touch #upgrade-screen .upgrade-actions{margin-bottom:0}
+@media(max-width:620px),(max-height:540px){
+ #upgrade-screen .upgrade-model{height:72px}
+ #upgrade-screen .upgrade-card>strong{margin:4px 0}
+ #upgrade-screen .upgrade-card>p{margin:2px 0}
+}
+@media(max-width:620px) and (orientation:portrait){
+ #flight:not(.touch) #upgrade-screen .upgrade-card{grid-template-columns:90px 1fr auto;align-items:center;gap:3px 10px}
+ #flight:not(.touch) #upgrade-screen .upgrade-model{grid-column:1;grid-row:1/3;height:68px}
+ #flight:not(.touch) #upgrade-screen .upgrade-card strong{grid-column:2;grid-row:1}
+ #flight:not(.touch) #upgrade-screen .upgrade-card em{grid-column:3;grid-row:1}
+ #flight:not(.touch) #upgrade-screen .upgrade-card p{grid-column:2/4;grid-row:2}
+}
+
+#flight:not(.in-combat) #sortie,#flight.in-combat #hint{display:none}
+#sortie{position:absolute;inset:0;pointer-events:none;color:#fff6d9;font-size:13px;text-shadow:1px 1px #05182a}
+#flight-report,.threat-label{position:absolute;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
+#flight-report{bottom:max(16px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:5px}
+#objective,.threat-label,#damage-state:not(:empty){padding:7px 13px;border:1px solid #96bbca85;background:#0d243de6;display:flex;align-items:center;gap:8px}
+#damage-state:empty{display:none}
+#objective.special{color:#ffe299;border-color:#ffc562}
+#damage-state:not(:empty){color:#ffd3a0;background:#4f261ce0;font-size:11px}
+#sortie i{display:inline-block;width:14px;height:15px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 72%,0 100%)}
+#incoming .threat-label{top:12%;color:#ffdc92;background:#5b251cf2;border:1px solid #ff984b}
+#incoming.urgent .threat-label{background:#a72519;color:white;border-color:#ffefab}
+#sortie #edge-alert{position:absolute;width:25px;height:24px;color:#ff4c26;filter:drop-shadow(1px 2px #441b16)}
+#flight.touch #sortie,#flight.touch #damage-state:not(:empty){font-size:10px}
+#flight.touch #flight-report{bottom:max(8px,env(safe-area-inset-bottom));gap:2px}
+#flight.touch #objective,#flight.touch #damage-state:not(:empty),#flight.touch .threat-label{padding:4px 7px}
+#flight.touch #incoming .threat-label{top:44px}
+#flight.touch #sortie:has(#incoming:not([hidden]))~.message{top:76px}
+#flight.touch #sortie i{width:11px;height:12px}
+#flight.touch #sortie #edge-alert{width:17px;height:16px}
+
+.in-combat #training{display:none}
+#launch-drill{width:100%;margin-top:8px}
+#systems{position:absolute;top:266px;left:max(22px,env(safe-area-inset-left));width:130px;display:grid;gap:5px;font-size:11px}
+#systems>*{background:#0b2439df;padding:6px;border:1px solid #8fa8b355;text-align:center}
+#sensor-state:empty{display:none}
+#sensor-state{color:#ffdf87;order:3}
+#sensor-state.lock,#gun-heat.hot{color:#fff;background:#992e1eec}
+#gun-heat{display:flex;align-items:center;gap:5px;color:#9aedef}
+#gun-heat span{height:6px;flex:1;background:#476174}
+#gun-heat b{display:block;height:100%;background:currentColor}
+#gun-heat em{font-style:normal;min-width:27px}
+#wing-mode{color:#c6f7f6;pointer-events:auto;cursor:pointer;font-size:inherit}
+#wing-mode:hover{background:#17616f}
+#flight.touch #systems{top:48px;left:max(118px,calc(env(safe-area-inset-left) + 111px));width:94px;font-size:9px;gap:2px}
+#flight.touch #systems>*{padding:4px 3px}
+#flight.touch #wing-mode{min-height:27px}
+@media(max-height:430px){#flight:not(.touch) #systems{top:110px;left:169px}}

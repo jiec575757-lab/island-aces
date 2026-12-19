@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>海岛飞行队 · 素材库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173649;background:#f3f6f5;font:15px/1.65 "Microsoft YaHei",sans-serif}header{background:#102f42;color:#f6fbff;border-bottom:4px solid #ff9c48}main,.wrap{width:min(1360px,94%);margin:auto}.wrap{padding:25px 0 22px}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:5px 0 10px;letter-spacing:.03em}h1 span{font-weight:400;color:#adced9}header small{color:#ffbf79;font: bold 13px Consolas,monospace;letter-spacing:.16em}header p{margin:0;color:#c6dce7;font-size:14px}.line,nav,.flex,.pager,.tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.line,.flex{justify-content:space-between}button,input,textarea{font:inherit;border:1px solid #cbdbde;border-radius:6px;background:white;color:inherit}button{cursor:pointer;padding:6px 13px}button:hover{border-color:#25888c;color:#007b80}button.on{background:#0b6371;border-color:#0b6371;color:white}header button{color:white;background:#20465c;border-color:#518194}header button:hover{background:#32647b;color:white}input{padding:7px 10px;width:260px;max-width:100%}#tools{padding:15px 0 12px;background:#f3f6f5;position:sticky;top:0;z-index:2;border-bottom:1px solid #d6e2e2}nav{gap:5px}nav button{padding:6px 10px;font-size:14px}#intro{margin:16px 0;color:#4b6775;font-size:14px}#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:18px;padding-bottom:56px;align-items:stretch}
+article{background:white;border:1px solid #d3e0e3;border-radius:11px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 5px #102f4207}article .body{padding:15px 17px 16px;display:flex;flex:1;flex-direction:column;gap:10px}h2{font-size:19px;margin:0;line-height:1.4}b{color:#087581;font: bold 16px Consolas,monospace;margin-right:8px}.kind{font-size:13px;color:#5b727e}.pic{display:block;border:none;padding:0;border-radius:0;width:100%;background:#102f42;height:204px;position:relative;overflow:hidden}.pic img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.model{background:#16394b}.pic em{position:absolute;right:9px;bottom:8px;background:#0a2638b8;color:#daedf4;font:12px sans-serif;padding:4px 7px;border-radius:4px}.pic:hover em{color:white;background:#057383}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);background:#eff6f6;border-radius:6px;padding:7px 0;text-align:center;font-size:12px;color:#4f6c79}.stats strong{display:block;color:#16394b;font: bold 18px Consolas,monospace}p{margin:0}article p{font-size:14px}article p i{font-style:normal;color:#007880;font-weight:bold;margin-right:8px}.tags{gap:5px;margin-top:auto}.tags button,.pager button{font-size:12px;padding:4px 8px;color:#376072;background:#f5f8f9}.pager button.on{color:white;background:#126c78}.meta{font:12px Consolas,monospace;color:#58707c;overflow-wrap:anywhere}details{border-top:1px solid #e1ebee;padding-top:8px;font-size:13px;color:#476875}summary{cursor:pointer}textarea{width:100%;min-height:76px;resize:vertical;padding:8px;margin-top:7px}dialog{padding:14px;background:#102e40;border:none;color:white;border-radius:10px;max-width:96vw}dialog::backdrop{background:#091f2de0}dialog img{width:min(88vw,1080px);height:73vh;object-fit:contain;display:block;image-rendering:pixelated}dialog button{background:#16475f}#close{font-size:17px}.play{background:#0b6371;color:white;border:none}.play:hover{color:white;background:#125266}.soundbar{height:5px;background:#64c1bd}.playing .soundbar{background:#ff9943}.notice{padding:8px 0;font-size:13px;color:#577182}.playing{outline:2px solid #ff9943}
+@media(max-width:850px){#tools{position:static}nav{flex-wrap:nowrap;overflow-x:auto;width:100%;padding-bottom:5px}nav button{white-space:nowrap}input{width:100%}.wrap{padding:17px 0}.line{gap:10px}.pic{height:190px}#list{gap:12px}}
+#versions{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+#versions button{font-size:14px;padding:6px 16px;color:#c8e3ec;background:#153a4c}
+#versions button.on{background:#ffc080;color:#122f40;border-color:#ffc080;font-weight:700}
+#versions small{letter-spacing:0;font-weight:400;color:#c6dce7;align-self:center;margin-left:9px}
+#versions button:hover{border-color:#ffbc77}
+.pic .badge{position:absolute;top:9px;left:10px;font-size:12px;padding:2px 9px;color:#ffd8a4;background:#0d2a3bc9;border:1px solid #c5a274;border-radius:4px}
+#views{margin-top:8px}.tags .primary{background:#126b76;color:white;border-color:#126b76}
+#views button{cursor:pointer}article:target{outline:2px solid #f79a42}article{scroll-margin-top:110px}
+table{width:100%;border-collapse:collapse;text-align:center;font-size:13px}td,th{padding:4px;border-bottom:1px solid #dde7eb}td:first-child{text-align:left}th{color:#0b6371}
+#count{display:block}#caption{font-size:15px}#intro{line-height:1.7}
+@media(max-width:620px){#versions small{display:none}dialog img{max-height:58vh}#intro{font-size:13px}#views button{font-size:13px}}
+</style>
+<header><div class="wrap"><small>ISLAND ACES　 /　FIELD GUIDE</small>
+<div class="line"><h1>海岛飞行队 <span>· 素材库</span></h1><div class="pager" style="display:flex"><button id="notes">只看备注</button><button id="save">导出修改清单</button></div></div>
+<div id="versions"><button id="archive">原版图鉴</button><button id="live">当前版 · v/*VERSION*/</button><small>可随时切换，分别记录修改意见</small></div><p id="count"></p></div></header>
+<main>
+<div id="tools"><div class="line"><nav></nav><input type="search" placeholder="搜索编号、名称、特效或模型" aria-label="搜索"></div></div>
+<div id="intro"></div><div id="list"></div>
+<details><summary>版本和取样说明</summary><p>原版图鉴沿用 v1.8.1 归档画面和 v1.9.0 设定，保留当时的翻滚和音效。当前版的图片、音效、敌人数据和增益参数随游戏打包更新，沿用原编号。S03 已在当前版移除。F 组为游戏渲染器中的定点演示，U10 是平台复活控件的预览。模型按窗口缩放，不能直接比较实际尺寸。备注只保存在本机当前浏览器，可导出为文本。</p></details><br></main>
+<dialog><div class="flex"><strong id="caption"></strong><button id="close">关闭 ×</button></div><img alt=""><div class="pager" id="views"></div></dialog>
+<script>
+const datasets=[/*ARCHIVE*/,/*CARDS*/], pictures=[/*OLDPICS*/,/*PICTURES*/], wav=/*WAVS*/
+const version='/*VERSION*/'
+let cards,pics,by,live,notesKey
+let soundContext,timer,playing
+const oldAudio=/*OLD*/,newAudio=/*NEW*/
+const $=s=>document.querySelector(s)
+let group=location.hash==='#upgrades'?'增益':'敌人',marked=false,notes={}
+function switchVersion(current){
+ stop();live=current;cards=datasets[+live];pics=pictures[+live];by=Object.fromEntries(cards.map(c=>[c.code,c]))
+ notesKey=live?'aces-library-classic':'aces-library-archive'
+ notes={};try{notes=JSON.parse(localStorage.getItem(notesKey)||'{}')||{}}catch{}
+ for(const [id,selected] of [['#archive',!live],['#live',live]]){
+   $(id).classList.toggle('on',selected);$(id).setAttribute('aria-pressed',String(selected))
+ }
+ const n=g=>cards.filter(c=>c.group===g).length
+ const num=new Set(cards.filter(c=>c.pic.endsWith('-iso')).map(c=>c.pic)).size
+ $('#count').textContent=cards.length+' 项素材　/　'+n('敌人')+' 种敌人　/　'+n('增益')+' 项增益　/　'+num+' 套战斗模型　/　'+(live?cards.filter(c=>c.gear).length+' 件增益模型　/　':'')+n('声音')+' 项声音'
+ marked=false;render()
+}
+function selectVersion(current){
+ const hash=current?'#current':'#original'
+ if(location.hash===hash)switchVersion(current)
+ else location.hash=hash
+}
+$('#archive').onclick=()=>selectVersion(false)
+$('#live').onclick=()=>selectVersion(true)
+window.addEventListener('hashchange',()=>{if(location.hash==='#upgrades')group='增益';switchVersion(location.hash!=='#original')})
+const intros={
+'敌人':'解锁等级按玩家等级计算。速度、炮伤和经验是基础值，特殊武器另列。实际经验按敌人等级每级增加 12% 后四舍五入。随等级或时间增长，敌人移速、射速、弹速、弹量和探测距离都会提高，血量与单发伤害固定。空中、基地、舰船的基础探测范围分别为 335、575、620 米。',
+'增益':'升级三选一，每级可以重置两次，允许重复叠加。点图可对照原版卡片与当前模型，切换斜视、俯视、侧视或选卡截图。模型用于选卡示意，具体效果见卡片说明。初始主机有 100 生命、60 发弹药、620 米雷达和 450 米机炮射程，单侧索敌角 25°。',
+'原始飞行':'自由飞行场景包含主机、伴飞、三视角、岛屿、天空、云层和飞行特效。空战敌人和升级系统在后续版本加入。',
+'武器与友军':'这些模型来自游戏的体素数据。其余模型列在敌人组中。自爆无人机也供玩家增益使用。',
+'声音':'可逐项试听，带 B 版采样的声音可以对比原版，并下载原始 WAV 文件。按单项试听，播放新声音会自动停止上一项。',
+'战斗特效':'直接用游戏渲染器展示弹道、爆点、目标指示和状态效果。点击关联编号追溯敌人或增益。'
+}
+function btn(parent,name,fn,on=false){
+ const el=document.createElement('button');el.textContent=name;el.onclick=fn;el.classList.toggle('on',on);parent.append(el);return el
+}
+function stop(){
+ clearInterval(timer);if(playing)playing.classList.remove('playing')
+ if(soundContext){soundContext.close();soundContext=null}playing=null
+}
+async function play(c,el,useNew){
+ stop();const ctx=soundContext=new AudioContext();const key=c.source.split(' / ')[1]
+ playing=el;el.classList.add('playing')
+ const a=useNew?newAudio():oldAudio(),music=key.endsWith('music'),engine=c.kind==='引擎'
+ a.configure({volume:.48,music,sfx:!music})
+ await a.unlock();await a.ready
+ if(ctx!==soundContext)return
+ if(!music&&!engine)a.play(key)
+ const start=ctx.currentTime
+ timer=setInterval(()=>{
+   if(engine||music)a.step({speed:key==='boost'?165:92,boost:key==='boost'?1:0,combat:key==='combat-music'})
+   if(ctx.currentTime-start>(music?10:engine?4:2.7))stop()
+ },35)
+}
+function download(uri,name){
+ const a=document.createElement('a');a.href=uri;a.download=name;a.click()
+}
+function openPic(c,img){
+ let source=+live, view='iso'
+ const row=$('#views')
+ const match=datasets[1-source].find(x=>x.code===c.code&&x.pic)
+ function show(){
+   const item=source===+live?c:match
+   const key=item.gear&&view==='mounted'?item.gear.replace('gear-','mounted-'):item.gear&&view==='stock'?'stockJet':item.gear&&view!=='card'?item.gear+'-'+view:item.pic.endsWith('-iso')?item.pic.slice(0,-3)+view:item.pic
+   const uri=pictures[source][key],ver=source?'v'+version:'原版'
+   $('#caption').textContent=ver+'　'+item.code+'　'+item.title
+   $('dialog img').src=uri;$('dialog img').alt=item.title
+   row.replaceChildren()
+   if(match)for(const [idx,text] of [[0,'原版'],[1,'当前版']])btn(row,text,()=>{source=idx;show()},idx===source)
+   if(item.gear||item.pic.endsWith('-iso'))for(const [v,t]of [['iso','斜视'],['top','俯视'],['side','侧视']])btn(row,t,()=>{view=v;show()},view===v)
+   if(item.gear)for(const [v,t]of [['stock','未装配'],['mounted','装机效果']])btn(row,t,()=>{view=v;show()},view===v)
+   if(item.gear)btn(row,'选卡截图',()=>{view='card';show()},view==='card')
+   btn(row,'下载 PNG',()=>download(uri,ver+'-'+item.code+'-'+item.title+'-'+view+'.png'))
+ }
+ show();$('dialog').showModal()
+}
+$('#close').onclick=()=>$('dialog').close()
+function count(){$('#notes').textContent=(marked?'显示全部':'只看备注')+' ('+Object.keys(notes).length+')'}
+function jump(c){
+ marked=false;group=c.group;$('input').value='';render()
+ const el=$('#'+c.code);el.scrollIntoView({block:'center'});el.animate([{outline:'4px solid #f79a42'},{outline:'4px solid transparent'}],1700)
+}
+function render(){
+ stop();count();const q=$('input').value.trim().toLowerCase(),nav=$('nav'),list=$('#list')
+ nav.replaceChildren();list.replaceChildren()
+ for(const g of [...new Set(cards.map(c=>c.group)),'全部']){
+  btn(nav,g,()=>{marked=false;group=g;$('input').value='';render();scrollTo(0,0)},g===group&&!q&&!marked)
+ }
+ const exact=by[q.toUpperCase()]
+ const rows=cards.filter(c=>marked?!!notes[c.code]:exact?c===exact:q?[c.code,c.group,c.title,c.kind,c.part,c.art,c.rule,c.source].join(' ').toLowerCase().includes(q):group==='全部'||group===c.group)
+ $('#intro').textContent=(marked?'已备注':q?'全图鉴搜索':group)+' · '+rows.length+' 项　'+(marked||q?'':intros[group]||'')
+ if(!rows.length)list.textContent=marked?'还没有备注。展开任意卡片的「修改备注」即可记录。':'没有匹配项，请换一个名称或编号。'
+ for(const c of rows){
+  const el=document.createElement('article');el.id=c.code;list.append(el)
+  if(c.pic){
+    const b=btn(el,'',()=>openPic(c,c.pic));b.className='pic'+(c.gear||c.pic.endsWith('-iso')?' model':'')
+    const im=new Image();im.alt=c.title;im.loading='lazy';im.src=pics[c.gear?c.gear+'-iso':c.pic];b.append(im)
+    const em=document.createElement('em');em.textContent=c.gear?'装机效果与三视图 ↗':c.pic.endsWith('-iso')?'三视图 ↗':'放大 ↗';b.append(em)
+    if(c.changed){const tag=document.createElement('span');tag.className='badge';tag.textContent='模型已更新';b.append(tag)}
+  }else el.innerHTML='<div class="soundbar"></div>'
+  const body=document.createElement('div');body.className='body';el.append(body)
+  body.innerHTML='<div class="flex"><h2><b>'+c.code+'</b>'+c.title+'</h2><span class="kind">'+c.kind+'</span></div>'
+  if(c.group==='敌人')body.innerHTML+='<div class="stats">'+Object.entries(c.values).map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('')+'</div>'
+  if(c.gear)body.innerHTML+='<p><i>模型</i>'+c.part+'</p>'
+  if(c.rule)body.innerHTML+='<p><i>设定</i>'+c.rule+'</p>'
+  if(c.art)body.innerHTML+='<p><i>画面</i>'+c.art+'</p>'
+  if(c.ranks){
+   const labels={fireRate:'射速 / 秒',ammoRegen:'补弹 / 秒',speed:'巡航倍率',agility:'转向系数',damage:'伤害倍率',shieldMax:'护盾上限',shieldRegen:'恢复 / 秒',critChance:'暴击率',critMultiplier:'暴击倍率',missileInterval:'导弹间隔 / 秒',missileDamage:'导弹伤害',flareInterval:'释放间隔 / 秒',droneInterval:'出动间隔 / 秒',droneDamage:'无人机伤害',wingCount:'僚机数',wingRevive:'重建 / 秒',laserInterval:'激光间隔 / 秒',laserDamage:'激光伤害',groundInterval:'召唤间隔 / 秒',groundDuration:'持续 / 秒',groundDamage:'单发伤害',regen:'回血 / 秒',armor:'减伤比例',killHeal:'击杀回血',cloakInterval:'隐形间隔 / 秒',cloakDuration:'持续 / 秒',secondaryInterval:'副炮间隔 / 秒',secondaryDamage:'副炮倍率',radarRange:'雷达 / 米',autoRange:'索敌 / 米',cannonRange:'射程 / 米',cannonCone:'单侧角度'}
+   const val=(k,x)=>['armor','critChance'].includes(k)?Math.round(x*100)+'%':k==='cannonCone'?Math.round(x*180/Math.PI)+'°':+x.toFixed(4)
+   body.innerHTML+='<table><tr><th>属性</th><th>1 级</th><th>2 级</th><th>5 级</th></tr>'+Object.entries(c.ranks).map(([k,v])=>'<tr><td>'+(labels[k]||k)+'</td>'+v.map(x=>'<td>'+val(k,x)+'</td>').join('')+'</tr>').join('')+'</table>'
+  }
+  const links=document.createElement('div');links.className='tags';body.append(links)
+  for(const id of c.links)btn(links,id+' '+by[id].title,()=>jump(by[id]))
+  if(!c.pic){
+    const current=datasets[1].find(x=>x.code===c.code),old=datasets[0].find(x=>x.code===c.code)
+    if(current&&(live||current.sample))btn(links,current.sample?'▶ B 版':'▶ 试听',()=>play(current,el,true)).className='primary'
+    if(old&&(!live||current?.sample))btn(links,'▶ 原版',()=>play(old,el,false))
+    btn(links,'停止',stop)
+    if(current?.sample)btn(links,'下载 WAV',()=>download(wav[current.sample],current.sample+'.wav'))
+  }
+  const meta=document.createElement('span');meta.className='meta';meta.textContent=(c.voxels?c.voxels+' 体素 · ':'')+c.source;body.append(meta)
+  const det=document.createElement('details');det.open=!!notes[c.code]
+  det.innerHTML='<summary>修改备注</summary><textarea placeholder="写下需要修改的外观或数值"></textarea>';body.append(det)
+  const field=det.querySelector('textarea');field.value=notes[c.code]||''
+  field.oninput=()=>{if(field.value.trim())notes[c.code]=field.value;else delete notes[c.code];count()
+    try{localStorage.setItem(notesKey,JSON.stringify(notes))}catch{det.querySelector('summary').textContent='浏览器未保存，请导出修改清单'}}
+ }
+}
+$('#notes').onclick=()=>{marked=!marked;$('input').value='';render();scrollTo(0,0)}
+$('#save').onclick=()=>{
+ const lines=cards.filter(c=>notes[c.code]).map(c=>c.code+' '+c.title+'\n'+notes[c.code])
+ if(!lines.length){$('#intro').textContent='请先展开任意卡片的「修改备注」，写下修改意见后再导出。';return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['海岛飞行队 · 修改清单\n\n'+lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));a.download='海岛飞行队-'+(live?'v'+version:'原版')+'-修改清单.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+$('input').oninput=()=>{marked=false;render();scrollTo(0,0)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()})
+switchVersion(location.hash!=='#original')
+</script></html>

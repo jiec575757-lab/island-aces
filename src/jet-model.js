@@ -98,7 +98,8 @@ const DATA = [
 ].join('')
 
 /** Decodes to JET_H slices, each a Uint8Array(JET_W * JET_L) of palette indices (row = nose → tail). */
-export function decodeJet() {
+import {refineJet} from './airframes.js'
+export function decodeJet(refined=true) {
   const bin = atob(DATA)
   const flat = new Uint8Array(JET_W * JET_L * JET_H)
   let o = 0
@@ -110,5 +111,5 @@ export function decodeJet() {
   }
   const slices = []
   for (let y = 0; y < JET_H; y++) slices.push(flat.subarray(y * JET_W * JET_L, (y + 1) * JET_W * JET_L))
-  return slices
+  return refined?refineJet(slices):slices
 }

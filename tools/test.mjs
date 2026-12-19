@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createCombat, ENEMIES } from '../src/combat.js'
 import { UPGRADES, deriveStats } from '../src/upgrades.js'
 import { UNIT_MODELS } from '../src/unit-models.js'
+import { upgradeVoxels, UPGRADE_PARTS } from '../src/upgrade-models.js'
 import { decodeJet } from '../src/jet-model.js'
 import { createScene, DEFAULT_PARAMS } from '../src/scene.js'
 import { flightCoordinates, tiltAxis } from '../src/mobile-controls.js'
@@ -9,9 +10,18 @@ import { stickAxes } from '../src/flight-stick.js'
 import { writeFile, mkdir } from 'node:fs/promises'
 await mkdir(new URL('../artifacts/',import.meta.url),{recursive:true})
 const checks=[]
-assert.equal(decodeJet().reduce((n,s)=>n+s.filter(Boolean).length,0),2564)
+assert.deepEqual(Object.keys(UPGRADE_PARTS).sort(),UPGRADES.map(u=>u.id).sort())
+const shapes=new Set()
+for(const {id} of UPGRADES){
+  const block=upgradeVoxels(id)
+  assert.ok(block.length>100 && block.every(v=>v.slice(0,3).every(Number.isInteger)&&v[3].length===3))
+  shapes.add(JSON.stringify(block))
+}
+assert.equal(shapes.size,UPGRADES.length)
+checks.push('Every passive has its own solid equipment model')
+const stock=decodeJet(false);assert.ok(decodeJet().some((s,i)=>s.some((v,k)=>v!==stock[i][k])))
 for(const mesh of Object.values(UNIT_MODELS))assert.ok(mesh.length>50)
-checks.push('Original v1.0 fighter preserved; solid enemy airframes, weapons, bases and two naval models')
+checks.push('Refined original fuselage and solid voxel enemy and support volumes')
 {
  const s=createScene({...DEFAULT_PARAMS,intro:false,stunts:false});s.resize(427,267);s.setCombatFlight({speed:1,agility:1.65});s.setKeys(1,0,false,0)
  for(let i=0;i<15;i++)s.step(.02);assert.ok(s.telemetry.turn>1.2)
@@ -100,9 +110,9 @@ function fixture(){
  checks.push('Each level allows exactly two refreshes; third attempts change nothing; queued levels and fresh runs receive two new charges; XP, ranks and battle clocks stay fixed')
 }
 {
- const f=fixture();f.park();f.tick(2);assert.equal(f.c.requestRoll(),true);assert.equal(f.c.damage(30),false);f.tick(.5);assert.equal(f.p.rolling,true);assert.equal(f.c.damage(30),true);assert.equal(f.c.state.hp,70)
- f.p.rolling=false;assert.equal(f.c.requestRoll(),false);f.tick(2.4);assert.equal(f.c.requestRoll(),true)
- checks.push('Timed roll protection is independent from animation and enforced by cooldown')
+ const f=fixture();f.park();f.tick(2);f.grant('armor');f.grant('armor');f.c.damage(50);assert.equal(f.c.state.hp,50)
+ f.tick(.6);f.c.damage(20);assert.equal(f.c.state.hp,34);assert.equal(f.c.requestRoll,undefined)
+ checks.push('Emergency armor engages at half health, scales with ranks and needs no input')
 }
 {
  const f=fixture();f.park();const a=f.c.targets[0];Object.assign(a,{x:0,y:-120,z:110,hp:1e6,maxHp:1e6,speed:0,shot:999});f.c.setFiring(true);f.tick(30)
@@ -112,7 +122,7 @@ function fixture(){
 }
 {
  const f=fixture();f.park();f.grant('shield');f.tick(2);f.c.damage(40);assert.equal(f.c.state.hp,90);assert.equal(f.c.state.shield,0);f.tick(5);assert.equal(f.c.state.shield,0);f.tick(2);assert.ok(f.c.state.shield>3)
- f.grant('regen');const before=f.c.state.hp;f.tick(1);assert.ok(f.c.state.hp>before+.45);f.grant('roll');f.grant('roll');assert.equal(f.c.state.ranks.roll,2);assert.ok(f.c.state.stats.rollDuration>.7)
+ f.grant('regen');const before=f.c.state.hp;f.tick(1);assert.ok(f.c.state.hp>before+.45)
  checks.push('Shield absorption and 6-second recharge delay, unlock health repair, repeatable upgrades')
 }
 {
@@ -141,12 +151,12 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push('Reduced allied ground support deploys, hits and expires')
 }
 {
- const f=fixture();f.park();for(let i=0;i<19;i++)f.grant('shield');const types=new Set(f.c.targets.filter(a=>a.hostile).map(a=>a.type));for(const type of Object.keys(ENEMIES))assert.ok(types.has(type),type)
- const base=f.c.targets.find(a=>a.type==='base');Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
+ const f=fixture();f.park();for(let i=0;i<Object.keys(ENEMIES).length-1;i++)f.grant('shield');const types=new Set(f.c.targets.filter(a=>a.hostile).map(a=>a.type));for(const type of Object.keys(ENEMIES))assert.ok(types.has(type),type)
+ const base=f.c.targets.find(a=>a.type==='base3');Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
  const bullets=f.c.effects.filter(e=>e.enemy),cannon=bullets.find(e=>e.kind==='bullet'),sam=bullets.find(e=>e.kind==='missile')
- assert.ok(cannon&&sam);assert.ok(cannon.damage<9);assert.equal(sam.damage,7);assert.ok(base.shot>=.4&&base.sam>=3.9)
+ assert.ok(cannon&&sam);assert.ok(cannon.damage<9);assert.equal(sam.damage,7);assert.ok(base.shot<1.05&&base.sam<5)
  f.p.x=100;f.tick(.2);assert.ok(sam.vx>0);assert.ok(sam.pitch>0&&Number.isFinite(sam.pitch))
- checks.push('All elites spawn, low-damage AA cannon and SAM fire with longer intervals; live homing')
+ checks.push('All enemy types spawn and the level-three base fires both its AA cannon and a homing missile')
 }
 {
  const f=fixture();f.park();f.grant('vampire');f.tick(2);f.c.damage(20);f.tick(.5);const a=f.c.targets[0];Object.assign(a,{x:0,y:-45,z:110,hp:.1,maxHp:3,speed:0});f.c.setFiring(true);f.tick(.2);assert.ok(f.c.state.kills>=1);assert.equal(f.c.state.hp,81.5);assert.ok(f.c.state.xp>0)
@@ -154,12 +164,12 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push('Kill healing and XP, death freeze, restart and mode cleanup')
 }
 {
- const f=fixture();f.park();f.tick(2);const a=f.c.targets[0];Object.assign(a,{x:0,y:0,z:110,hp:100,maxHp:100});f.tick(.02);assert.equal(f.c.state.hp,78);assert.equal(a.hp,98);f.tick(.2);assert.equal(f.c.state.hp,78)
+ const f=fixture();f.park();f.tick(2);const a=f.c.targets[0];Object.assign(a,{x:0,y:0,z:110,hp:100,maxHp:100});f.tick(.02);assert.equal(f.c.state.hp,88);assert.equal(a.hp,98);f.tick(.2);assert.equal(f.c.state.hp,88)
  checks.push('Actual collision damage with contact cooldown')
 }
 {
  const f=fixture();for(const u of UPGRADES)f.grant(u.id)
- for(let t=0;t<12000;t++){if(f.c.state.over)f.c.start();while(f.c.state.selecting)f.c.chooseUpgrade(f.c.state.choices[0].id);f.p.y-=1.4;f.p.yaw=Math.sin(t*.001);f.p.rolling=false;if(t%160===0)f.c.requestRoll();f.c.setFiring(true);f.c.step(.02);for(const key of ['hp','shield','ammo','elapsed','xp'])assert.ok(Number.isFinite(f.c.state[key]),key);assert.ok(f.c.targets.length<40&&f.c.effects.length<1000)}
+ for(let t=0;t<12000;t++){if(f.c.state.over)f.c.start();while(f.c.state.selecting)f.c.chooseUpgrade(f.c.state.choices[0].id);f.p.y-=1.4;f.p.yaw=Math.sin(t*.001);f.p.rolling=false;f.c.setFiring(true);f.c.step(.02);for(const key of ['hp','shield','ammo','elapsed','xp'])assert.ok(Number.isFinite(f.c.state[key]),key);assert.ok(f.c.targets.length<40&&f.c.effects.length<1000)}
  checks.push('Four-minute mixed-system simulation has bounded actors and finite state')
 }
-const report={passed:true,baseVersion:'1.0.0',upgradeCount:UPGRADES.length,checks};assert.equal(UPGRADES.length,17);await writeFile(new URL('../artifacts/combat-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
+const report={version:'1.8.1',passed:true,baseVersion:'1.0.0',upgradeCount:UPGRADES.length,checks};assert.equal(UPGRADES.length,18);await writeFile(new URL('../artifacts/combat-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))

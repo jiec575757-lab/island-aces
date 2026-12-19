@@ -9,17 +9,20 @@ export const UPGRADES = [
   ['missile','猎隼导弹','每 8 秒发射一枚追踪导弹，一级伤害 4.5，升级 +1.5'],
   ['flare','热焰干扰','每 16 秒清空敌方弹幕，升级缩短间隔'],
   ['drone','蜂群无人机','每 14 秒发射一架追踪自爆无人机，一级伤害 6，升级 +2'],
-  ['wingman','守望编队','每级增加 1 架僚机（最多 5 架）、15 HP；各自攻击并自动复活，满编后继续强化'],
+  ['wingman','守望编队','每级增加 1 架僚机（最多 5 架），继承主机 20% 核心属性，各自作战并自动复活'],
   ['ground','地面协同','每 24 秒召唤 8 秒地面支援，一级单发 0.4 伤害'],
   ['regen','维修纳米机','每秒回复 0.5×等级 机体生命'],
-  ['roll','相位翻滚','翻滚无敌 +0.15 秒，冷却 -0.08 秒'],
+  ['armor','应急装甲','生命不高于 50 时，机体所受伤害每级降低 10%，最高 50%'],
   ['vampire','战场回收','每次击杀回复 1.5×等级 机体生命'],
   ['cloak','光学隐形','每 22 秒隐形 3 秒，升级延长持续并缩短间隔'],
   ['secondary','自动副炮','自动瞄准副炮，每发伤害为机炮的 30%，独立开火'],
   ['radar','广域雷达','雷达 +150 米，机炮射程 +70 米，单侧索敌角 +2°（最高 30°）'],
+  ['laser','脉冲激光','自动向前方目标发射激光，一级 5 伤害，升级提高伤害并缩短间隔'],
 ].map(([id,name,description])=>({id,name,description}))
 export const upgradeById=Object.fromEntries(UPGRADES.map(u=>[u.id,u]))
 export const xpRequired=level=>40+18*(level-1)+2*(level-1)**2
+export const PLAYER_MAX_HP=100
+export const WING_SHARE=.2
 export function deriveStats(r={}){
   const n=id=>r[id]||0, timer=(base,id,step,min)=>Math.max(min,base-step*(Math.max(0,n(id)-1)))
   return {
@@ -30,9 +33,10 @@ export function deriveStats(r={}){
     missileInterval:timer(8,'missile',.8,3), missileDamage:3+1.5*n('missile'),
     flareInterval:timer(16,'flare',2,6),
     droneInterval:timer(14,'drone',1,5), droneDamage:4+2*n('drone'),
-    wingHp:35+15*n('wingman'), wingDamage:.25*(1+.1*Math.max(0,n('wingman')-1)), wingRevive:timer(22,'wingman',1.5,10),wingCount:Math.min(5,n('wingman')),
+    wingHp:PLAYER_MAX_HP*WING_SHARE, wingRevive:timer(22,'wingman',1.5,10),wingCount:Math.min(5,n('wingman')),
+    laserInterval:timer(8,'laser',.75,2.75), laserDamage:5+2.25*Math.max(0,n('laser')-1),
     groundInterval:timer(24,'ground',1,10), groundDuration:Math.min(14,7+n('ground')), groundDamage:.25+.15*n('ground'),
-    regen:.5*n('regen'), rollDuration:Math.min(1.5,.45+.15*n('roll')), rollCooldown:Math.max(2.2,2.8-.08*n('roll')),
+    regen:.5*n('regen'), armor:Math.min(.5,.1*n('armor')),
     killHeal:1.5*n('vampire'), cloakInterval:timer(22,'cloak',2,10), cloakDuration:Math.min(6,2+n('cloak')),
     secondaryInterval:Math.max(.32,1.1-.08*n('secondary')), secondaryDamage:.3*(1+.05*Math.max(0,n('secondary')-1)),
     radarRange:620+150*n('radar'), autoRange:460+50*n('radar'),

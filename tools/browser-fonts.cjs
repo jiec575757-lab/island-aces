@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||'C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
-const base=process.env.ISLAND_URL||'http://127.0.0.1:4192/',out=path.join(__dirname,'..','artifacts'),errors=[],results=[],bad=[],external=[]
+const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=path.join(__dirname,'..','artifacts'),errors=[],results=[],bad=[],external=[]
 let browser
 ;(async()=>{
   browser=await chromium.launch({headless:true,executablePath:process.env.ISLAND_BROWSER||'C:/Program Files/Google/Chrome/Application/chrome.exe'})
@@ -37,7 +37,7 @@ let browser
   const session=await page.context().newCDPSession(page);await session.send('DOM.enable');await session.send('CSS.enable')
   const actualFonts=async selector=>{const {root}=await session.send('DOM.getDocument'),{nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector});return(await session.send('CSS.getPlatformFontsForNode',{nodeId})).fonts}
   const seen=new Set(),renderedFonts=new Set()
-  for(let level=0;level<30&&seen.size<17;level++){
+  for(let level=0;level<30&&seen.size<18;level++){
     await page.evaluate(()=>flightLab.combat.awardXP(flightLab.combat.state.xpNext-flightLab.combat.state.xp))
     for(let refresh=0;refresh<3;refresh++){
       const cards=await page.locator('.upgrade-card').evaluateAll(cards=>cards.map(c=>({id:c.dataset.upgrade,clipped:c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1})))
@@ -48,11 +48,11 @@ let browser
     }
     await page.locator('.upgrade-card').first().click()
   }
-  assert.equal(seen.size,17)
+  assert.equal(seen.size,18)
   await page.goto(base+'models.html',{waitUntil:'networkidle'});await page.evaluate(()=>document.fonts.ready)
   assert.match(await page.locator('code').first().evaluate(el=>getComputedStyle(el).fontFamily),/Island Pixel/)
   const modelFonts=await actualFonts('.model-page');assert.ok(modelFonts.length>0);assert.ok(modelFonts.every(f=>f.isCustomFont&&/Fusion Pixel/.test(f.familyName)))
   await page.close();assert.deepEqual(errors,[]);assert.deepEqual(bad,[]);assert.deepEqual(external,[])
-  const report={version:'1.6.3',date:new Date().toISOString(),site:base,passed:true,checks:['Local Fusion Pixel Chinese and Latin fonts load from the game assets with no external font request','Menu, combat message, upgrade cards, settings, result dialog and model page inherit the same pixel family','Desktop and three phone landscape sizes show all three upgrade cards within the viewport; settings do not overflow horizontally and native controls stay at least 9px','All 17 real upgrade offers render with custom Fusion Pixel glyphs in Chrome, without font fallback or clipped text; model page code text also uses the pixel face'],upgradeCount:seen.size,renderedFonts:[...renderedFonts],results,errors,bad,external}
+  const report={version:'1.7.0',date:new Date().toISOString(),site:base,passed:true,checks:['Local Fusion Pixel Chinese and Latin fonts load from the game assets with no external font request','Menu, combat message, upgrade cards, settings, result dialog and model page inherit the same pixel family','Desktop and three phone landscape sizes show all three upgrade cards within the viewport; settings do not overflow horizontally and native controls stay at least 9px','All 18 real upgrade offers render with custom Fusion Pixel glyphs in Chrome, without font fallback or clipped text; model page code text also uses the pixel face'],upgradeCount:seen.size,renderedFonts:[...renderedFonts],results,errors,bad,external}
   fs.writeFileSync(process.env.ISLAND_REPORT||path.join(out,'pixel-font-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await browser.close()
 })().catch(async e=>{console.error(e);await browser?.close();process.exitCode=1})

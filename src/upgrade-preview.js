@@ -1,0 +1,44 @@
+import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js'
+import { buildVoxelMesh } from './voxel-mesh.js'
+import { drawVoxelMesh } from './voxel-renderer.js'
+
+const meshes=new Map()
+const angles={rapid:48,speed:52,shield:24,crit:22,missile:52,wingman:35,armor:31,laser:57,radar:24}
+const bases={
+  iso:[[1,0,0],[0,1,0],[0,0,1]],
+  top:[[1,0,0],[0,0,-1],[0,1,0]],
+  side:[[0,1,0],[1,0,0],[0,0,1]]
+}
+export function drawUpgrade(canvas,id,view='iso',angle=angles[id]??33){
+  if(!meshes.has(id))meshes.set(id,buildVoxelMesh(upgradeVoxels(id)))
+  const mesh=meshes.get(id),w=canvas.width,h=canvas.height,basis=bases[view]
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h)
+  const frame=new Uint32Array(image.data.buffer),depth=new Float32Array(w*h)
+  depth.fill(Infinity)
+  const a=view==='iso'?angle*Math.PI/180:0,c=Math.cos(a),s=Math.sin(a)
+  const tilt=view==='iso'?(['wingman','drone','cloak','missile'].includes(id)?.72:.46):0
+  // Fit to the projected silhouette so long barrels and short modules share a scale on the card.
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity
+  for(const face of mesh.faces)for(const [x,y,z] of face.vertices){
+    const px=basis[0][0]*x+basis[1][0]*y+basis[2][0]*z
+    const py=basis[0][1]*x+basis[1][1]*y+basis[2][1]*z
+    const pz=basis[0][2]*x+basis[1][2]*y+basis[2][2]*z
+    const u=px*c-py*s,v=tilt*(px*s+py*c)-pz
+    left=Math.min(left,u);right=Math.max(right,u);top=Math.min(top,v);bottom=Math.max(bottom,v)
+  }
+  const scale=Math.min(w*.82/(right-left),h*.82/(bottom-top))
+  const origin={x:0,y:0,z:0},camera={...origin,cos:c,sin:s,q:0,scale,tan:tilt,
+    cx:(w-(right+left)*scale)/2,cy:(h-(top+bottom)*scale)/2}
+  const faces=drawVoxelMesh(mesh,origin,basis,1,camera,frame,depth,w,h,[-.55,.6,1])
+  canvas.dataset.faces=faces
+  canvas.setAttribute('aria-label',UPGRADE_PARTS[id]+'模型')
+  ctx.putImageData(image,0,0)
+}
+export function preview(id){
+  const canvas=document.createElement('canvas')
+  canvas.width=144;canvas.height=86;canvas.className='upgrade-model'
+  canvas.dataset.part=id
+  drawUpgrade(canvas,id)
+  return canvas
+}
+

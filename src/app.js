@@ -1,19 +1,25 @@
-import { createScene, DEFAULT_PARAMS } from './scene.js?v=1.6.3'
+import { missionText, partNames, radarVisible, wingModes, missions } from './sortie.js'
+import { preview } from './upgrade-preview.js'
+import { createScene, DEFAULT_PARAMS } from './scene.js?v=2.3.0'
 import { createFlameLayer } from './flame-layer.js'
-import { createCombat } from './combat.js?v=1.6.3'
-import { upgradeById } from './upgrades.js?v=1.6.3'
-import { createPixelHud } from './pixel-hud.js?v=1.6.3'
+import { createCombat } from './combat.js?v=2.3.0'
+import { upgradeById } from './upgrades.js?v=2.3.0'
+import { createPixelHud } from './pixel-hud.js?v=2.3.0'
 import { createMobileControls } from './mobile-controls.js?v=1.6.3'
-import { createFlightAudio } from './flight-audio.js?v=1.6.3'
+import { createFlightAudio } from './flight-audio.js?v=2.3.0'
 import { createWeather } from './weather.js?v=1.6.3'
 import { createFlightStick } from './flight-stick.js?v=1.6.3'
-
+import { createFlightLifecycle } from './flight-lifecycle.js'
+import { createRewardedAds } from './rewarded-ads.js?v=1.9.0'
+import { REWARDED_AD_UNIT_ID } from './taptap-ad-config.js?v=1.9.0'
 const $ = id => document.getElementById(id)
 const root = $('flight'), world = $('world'), flame = $('flame'), ctx = world.getContext('2d', { alpha: false })
 const params = { ...DEFAULT_PARAMS, altitude: 110, jetScale: 0.6, pixelSize: 3, intro: false, flameStyle: 'realistic', afterburner: 1 }
 let image = null, scale = 4, hiddenUi = false, paused = false, last = performance.now(), frameCount = 0, fpsMark = last
 let flameGpu = null, flameFailed = false
 const audio=createFlightAudio()
+const rewardedAds=createRewardedAds({adUnitId:REWARDED_AD_UNIT_ID})
+let adBusy=false,resumeAfterReward=false
 const scene = createScene(params), hint = $('hint'), settings = $('settings'), combatHud = $('combat-hud')
 const weather=createWeather($('weather'),value=>{scene.setWeather(value);$('weather-label').textContent=value.name},()=>audio.play('thunder'))
 try{const mode=localStorage.getItem('island-aces-weather')||'auto';weather.setMode(mode);$('weather-mode').value=mode}catch{}
@@ -24,37 +30,83 @@ if (touchScreen) { root.classList.add('touch'); $('touch-controls').hidden = fal
 scene.setViewportScale(touchScreen ? .62 : 1)
 let mobile
 $('sound').checked=audio.state.sfx;$('music').checked=audio.state.music;$('volume').value=audio.state.volume*100;$('volume-label').textContent=`${Math.round(audio.state.volume*100)}%`
-const beep=kind=>audio.play(kind)
+function playAt(kind,source,level=1){
+  const p=scene.telemetry
+  const distance=Math.hypot(source.x-p.x,source.y-p.y,source.z-p.z)
+  audio.play(kind,{level:level/(1+(distance/350)**2)})
+}
 root.addEventListener('pointerdown',()=>audio.unlock(),{capture:true})
 window.addEventListener('keydown',()=>audio.unlock(),{once:true})
-
 function showMessage(text, duration = 1800) {
   const el = $('message'); el.textContent = text; el.classList.add('visible')
   clearTimeout(showMessage.timer); showMessage.timer = setTimeout(() => el.classList.remove('visible'), duration)
 }
 function revealHint() { hint.style.opacity = '1'; clearTimeout(revealHint.timer); revealHint.timer = setTimeout(() => { hint.style.opacity = '0' }, 6000) }
 let combat
+const lifecycle=createFlightLifecycle({onSuspend(){clearInputs();mobile?.reset();setPaused(true);audio.suspend()},onReturn(){last=performance.now();resumeRewardedFlight()}})
+// H5 receives tap from its host. Ordinary browsers use the DOM lifecycle only.
+lifecycle.attachHost(window.tap)
+window.addEventListener('focus',()=>{lifecycle.attachHost(window.tap);if(combat?.state.active)rewardedAds.prepare();if(combat?.state.over)updateReviveButton()})
+let policyOpen=false,policyWasPaused=false
+function openPrivacy(){if(adBusy)return;policyWasPaused=paused;policyOpen=true;clearInputs();$('privacy-screen').hidden=false;audio.suspend()}
+$('privacy-open').addEventListener('click',openPrivacy)
+$('privacy-close').addEventListener('click',()=>{policyOpen=false;$('privacy-screen').hidden=true;last=performance.now();if(!policyWasPaused&&!lifecycle.blocked)audio.unlock();root.focus({preventScroll:true})})
 combat = createCombat(scene, (event, data) => {
-  if (event === 'shot') { beep('shot'); return }
-  if (event === 'hit') { beep('hit'); $('damage-flash').classList.add('active'); setTimeout(() => $('damage-flash').classList.remove('active'), 90); return }
-  if (event === 'kill') { showMessage(`${data.name} 击破 / +${data.xp} XP`, 800); beep('kill'); return }
+  if(event==='incoming'){audio.play('incoming');return}
+  if(event==='mission-end'){audio.play(data.result==='won'?'recover':'jam');return}
+  if (event === 'shot') { audio.play('shot'); return }
+  if (event === 'hit') { audio.play(data.shielded?'shield':'hit'); $('damage-flash').classList.add('active'); setTimeout(() => $('damage-flash').classList.remove('active'), 90); return }
+  if (event === 'kill') { showMessage(`${data.name} 击破 / +${data.xp} XP`, 800);playAt('kill',data.source,data.heavy?1.35:1);return }
   if (event === 'upgrade') { audio.play('upgrade');clearInputs(); renderUpgrade(); return }
-  if(event==='detonate'){audio.play('kill');return}
+  if(event==='detonate'){playAt('explosion',data);return}
+  if(event==='laser'||event==='laser-warning'){audio.play(event);return}
+  if(event==='sound'){playAt(data.cue,data.source,data.level);return}
+  if(event==='interference'){audio.play(data.active?'jam':'recover');showMessage(data.active?'进入电磁干扰区':'电磁干扰解除',1700);return}
   if (event === 'chosen') { showMessage(`${upgradeById[data.id].name} · Lv.${data.rank}`, 1400); return }
   if(event==='enemy-unlock'){showMessage(`新威胁 / ${data.name} · Lv.${data.level}`,1800);return}
-  if(event==='roll'){audio.play('roll');return}
-  if (event === 'ability' || event === 'support') { showMessage(data.text, 1500); return }
-  if (event === 'wave') { showMessage(data.wave === 1 ? '敌机接近 / 自动开火' : `第 ${data.wave} 波敌机接近`, 1800); return }
-  if (event === 'clear') { showMessage('空域清空 / 下一波即将抵达', 2100); return }
+  if (event === 'ability' || event === 'support') { audio.play(data.cue||(event==='support'?'support':'flare'));showMessage(data.text, 1500); return }
+  if (event === 'wave') { showMessage(combat.state.mission?.title || (data.wave === 1 ? '敌机接近 / 自动开火' : `第 ${data.wave} 波敌机接近`), 1800); return }
+  if (event === 'clear') { showMessage('下一波即将抵达', 1800); return }
   if (event === 'over') {
     $('final-score').textContent = String(data.score).padStart(6, '0')
-    $('final-detail').textContent = `击破 ${data.kills} 个目标 · 等级 ${data.level} · 第 ${data.wave} 波 · 最高纪录 ${data.best}`
+    $('final-detail').textContent = `击破 ${data.kills} 个目标 · 等级 ${data.level} · 第 ${data.wave} 波 · 完成任务 ${data.missionsWon||0} · 最高纪录 ${data.best}`
     $('result-screen').hidden = false
+    updateReviveButton()
   }
 })
-
+function updateReviveButton(){
+  const button=$('ad-revive'),s=combat.state
+  button.hidden=s.revived||!rewardedAds.available
+  button.disabled=adBusy
+  $('restart').disabled=adBusy;$('free-flight').disabled=adBusy
+  button.textContent=adBusy?'广告加载或播放中…':'看广告复活 · 50 生命'
+  $('ad-revive-note').hidden=button.hidden
+  $('ad-revive-note').textContent='完整观看可复活，本局限一次'
+}
+function resumeRewardedFlight(){
+  if(!resumeAfterReward||lifecycle.blocked||policyOpen||adBusy)return
+  resumeAfterReward=false;setPaused(false)
+}
+async function watchAdToRevive(){
+  if(adBusy||!combat.state.over||combat.state.revived)return
+  const run=combat.runId
+  adBusy=true;clearInputs();mobile?.reset();updateReviveButton();audio.suspend()
+  let status='failed'
+  try{status=await rewardedAds.show()}catch{}
+  adBusy=false;last=performance.now()
+  if(run!==combat.runId||!combat.state.active)return
+  if(status==='completed'&&combat.revive(run)){
+    $('result-screen').hidden=true;updateCombatHud()
+    resumeAfterReward=true;setPaused(true);resumeRewardedFlight()
+    showMessage('已复活 / 50 生命 · 短暂保护',1800)
+  }else{
+    updateReviveButton()
+    $('ad-revive-note').hidden=false
+    $('ad-revive-note').textContent=status==='cancelled'?'需完整观看才能复活，可重新尝试':status==='unavailable'?'请在 TapTap App 中使用广告复活':'广告暂不可用，可重试或直接重新出击'
+  }
+}
+$('ad-revive').addEventListener('click',watchAdToRevive)
 function clearInputs(){keys.clear();for(const k of ['boost','pointerBoost','pointerDown','stickActive'])controls[k]=false;controls.turn=controls.climb=controls.thrust=controls.tiltTurn=controls.stickTurn=controls.stickClimb=0;controls.touchId=undefined;combat?.setFiring(false);scene.setKeys(0,0,false,0);scene.pointerLeave();root.dispatchEvent(new Event('flight-input-reset'));document.querySelectorAll('.pressed').forEach(el=>el.classList.remove('pressed'))}
-function roll(){if(paused)return;if(combat.state.active)combat.requestRoll();else scene.roll()}
 function renderUpgrade(){
   const s=combat.state;$('upgrade-screen').hidden=!s.selecting;if(!s.selecting)return
   settings.hidden=true;$('pause-screen').hidden=true
@@ -62,27 +114,75 @@ function renderUpgrade(){
   const refresh=$('upgrade-refresh');refresh.disabled=s.refreshesRemaining===0;refresh.dataset.remaining=s.refreshesRemaining
   refresh.title=`重置增益 · 本级剩余 ${s.refreshesRemaining} 次`;refresh.setAttribute('aria-label',refresh.title)
   const box=$('upgrade-choices');box.replaceChildren()
-  s.choices.forEach(u=>{const b=document.createElement('button');b.className='upgrade-card';b.dataset.upgrade=u.id;b.innerHTML=`<strong>${u.name}</strong><em>${u.rank===1?'Lv.1':`Lv.${u.rank-1} → Lv.${u.rank}`}</em><p>${u.description}</p>`;b.addEventListener('click',()=>selectUpgrade(u.id));box.append(b)})
+  s.choices.forEach(u=>{const b=document.createElement('button');b.className='upgrade-card';b.dataset.upgrade=u.id;b.innerHTML=`<strong>${u.name}</strong><em>${u.rank===1?'Lv.1':`Lv.${u.rank-1} → Lv.${u.rank}`}</em><p>${u.description}</p>`;b.prepend(preview(u.id));b.addEventListener('click',()=>selectUpgrade(u.id));box.append(b)})
   box.firstElementChild?.focus({preventScroll:true})
 }
 function selectUpgrade(id){if(combat.chooseUpgrade(id)){clearInputs();renderUpgrade();updateCombatHud();last=performance.now();if(!combat.state.selecting)root.focus({preventScroll:true})}}
 function refreshUpgrades(){if(combat.refreshUpgrades()&&!$('upgrade-refresh').disabled)$('upgrade-refresh').focus({preventScroll:true})}
 $('upgrade-refresh').addEventListener('click',refreshUpgrades)
+const warning=$('incoming'),mission=$('objective'),statusLine=$('damage-state')
+function renderSortie(s){
+  const p=scene.telemetry
+  $('sortie').hidden=s.over||s.selecting
+  const text=missionText(s)
+  if($('orders').textContent!==text)$('orders').textContent=text
+  mission.classList.toggle('special',!!s.mission)
+  const mark=combat.targets.find(a=>a.priority&&!a.dead)
+  $('waypoint').hidden=!mark
+  if(mark)$('waypoint').style.transform='rotate('+(Math.atan2(mark.x-p.x,p.y-mark.y)-p.yaw)+'rad)'
+  warning.hidden=!s.threat
+  if(s.threat){
+    const {distance,urgent,count,bearing}=s.threat
+    warning.classList.toggle('urgent',urgent)
+    $('approach').style.transform='rotate('+bearing+'rad)'
+    $('warning-text').textContent='导弹来袭'+(count>1?' ×'+count:'')+'  '+distance+' m'
+    $('edge-alert').style.left=(50+47*Math.sin(bearing))+'%'
+    $('edge-alert').style.top=(50-43*Math.cos(bearing))+'%'
+    $('edge-alert').style.transform='translate(-50%,-50%) rotate('+bearing+'rad)'
+  }
+  const sensor=$('sensor-state')
+  sensor.textContent=s.threat?'':s.alert||''
+  sensor.classList.toggle('lock',!!s.locked)
+  const heat=$('gun-heat')
+  heat.classList.toggle('hot',s.hot)
+  heat.querySelector('b').style.width=s.heat+'%'
+  heat.querySelector('em').textContent=s.hot?'过热':Math.floor(s.heat)+'%'
+  $('wing-mode').hidden=!s.stats.wingCount||s.mission?.id==='ace'
+  $('wing-mode').textContent='僚机 · '+wingModes[s.wingMode]+(touchScreen?'':' [V]')
+  const issues=Object.entries(s.parts).map(([key,t])=>partNames[key]+' '+Math.ceil(t)+'s')
+  if(s.blackout)issues.push('信号丢失')
+  else if(s.ew)issues.push('雷达干扰')
+  if(s.boostSupply>0)issues.push('加速 '+Math.ceil(s.boostSupply)+'s')
+  if(mark?.service)issues.push((mark.type==='tanker'?'加油机 ':'救援机 ')+Math.ceil(Math.hypot(mark.x-p.x,mark.y-p.y))+'m')
+  if(s.relay)issues.push('敌方预警')
+  const info=issues.join('  /  ')
+  if(statusLine.textContent!==info)statusLine.textContent=info
+}
 function updateCombatHud(){
   const s=combat.state;if(!s.active)return
   drawPixelHud({...s,speed:scene.telemetry.speed})
-  $('touch-roll').classList.toggle('cooling',s.rollCooldown>0);$('touch-roll').setAttribute('aria-label',s.rollCooldown>0?`翻滚冷却 ${s.rollCooldown.toFixed(1)} 秒`:'翻滚闪避')
-  const entries=Object.entries(s.ranks),signature=JSON.stringify(entries)
-  if(updateCombatHud.signature!==signature){updateCombatHud.signature=signature;$('passive-count').textContent=entries.reduce((n,[,v])=>n+v,0);$('passive-list').replaceChildren();for(const[id,n]of entries){const row=document.createElement('div');row.title=upgradeById[id].description;row.textContent=`${upgradeById[id].name} · ${n}`;$('passive-list').append(row)}if(!entries.length)$('passive-list').textContent='尚未获得被动'}
-  $('radar-label').textContent=`RADAR / ${s.stats.radarRange} M`
+  renderSortie(s)
+  const entries=Object.entries(s.ranks),signature=JSON.stringify([entries,s.suppressed])
+  if(updateCombatHud.signature!==signature){
+    updateCombatHud.signature=signature
+    $('passive-count').textContent=entries.reduce((n,[,v])=>n+v,0)
+    const list=$('passive-list');list.replaceChildren()
+    for(const [id,n] of entries){
+      const disabled=s.suppressed.includes(id),row=document.createElement('div')
+      row.classList.toggle('disabled',disabled)
+      row.title=upgradeById[id].description
+      row.textContent=`${upgradeById[id].name} · ${n}${disabled?' / 失效':''}`
+      list.append(row)
+    }
+    if(!entries.length)list.textContent='尚未获得被动'
+  }
+  $('radar-label').textContent=s.blackout?'NO SIGNAL':s.jammed?`干扰 / ${s.suppressed.length} 种增益失效`:`RADAR / ${s.radarRange} M`
 }
-
 const presetValues = {
-  reference: { speed: 92, boost: 1.8, agility: 1.25, bank: 52, altitude: 110, ceiling: 300, clearance: 7, wingmen: 0, spread: 1, jetScale: .6, pixelSize: 3, cameraFollow: .6, chaseDistance: 2.6, chaseAngle: 12, transition: 1.4, timeOfDay: 'day', land: .33, clouds: .45, seed: 7, afterburner: 1, flameStyle: 'realistic', trails: true, shadow: true, intro: false, followPointer: true, invertY: true, stunts: true, view: 'top', bodyColor: '#545969', accentColor: '#f0580e', canopyColor: '#1e8ca0' },
+  reference: { speed: 92, boost: 1.8, agility: 1.25, bank: 52, altitude: 110, ceiling: 300, clearance: 7, wingmen: 0, spread: 1, jetScale: .6, pixelSize: 3, cameraFollow: .6, chaseDistance: 2.6, chaseAngle: 12, transition: 1.4, timeOfDay: 'day', land: .33, clouds: .45, seed: 7, afterburner: 1, flameStyle: 'realistic', trails: true, shadow: true, intro: false, followPointer: true, invertY: true, view: 'top', bodyColor: '#545969', accentColor: '#f0580e', canopyColor: '#1e8ca0' },
   sunset: { timeOfDay: 'sunset', land: .27, clouds: .35, seed: 89, bodyColor: '#777064', accentColor: '#f48a45', canopyColor: '#2b9da6' },
   night: { timeOfDay: 'night', land: .4, clouds: .6, seed: 231, bodyColor: '#454d64', accentColor: '#ee5d35', canopyColor: '#29bac5', trails: true },
 }
-
 function paintSettings() {
   for (const input of settings.querySelectorAll('[data-param]')) {
     const name = input.dataset.param, value = params[name]
@@ -100,7 +200,7 @@ function updateOutputs() {
 function applyPreset(name) {
   Object.assign(params, presetValues[name]); scene.setParams(params); paintSettings(); layout(); setViewLabel()
   settings.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('selected', b.dataset.preset === name))
-  if (name === 'reference') showMessage('已恢复示例飞行参数')
+  if (name === 'reference') showMessage('已恢复原版飞行参数')
   else showMessage(name === 'sunset' ? '落日巡航涂装已载入' : '夜间编队涂装已载入')
 }
 settings.addEventListener('input', event => {
@@ -114,7 +214,6 @@ settings.addEventListener('input', event => {
 settings.addEventListener('change', event => { if (event.target.matches('[data-param="seed"],[data-param="land"]')) showMessage('正在生成新的海岛地形…') })
 settings.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.preset)))
 paintSettings()
-
 function layout() {
   const cw = root.clientWidth, ch = root.clientHeight
   if (!cw || !ch) return
@@ -130,7 +229,6 @@ function layout() {
   scale = px
 }
 new ResizeObserver(layout).observe(root); layout()
-
 function drawRadar() {
   const canvas = $('radar'), c = canvas.getContext('2d'), s = combat.state
   c.clearRect(0, 0, canvas.width, canvas.height)
@@ -138,14 +236,43 @@ function drawRadar() {
   c.beginPath(); c.arc(56,56,50,0,Math.PI*2); c.moveTo(6,56); c.lineTo(106,56); c.moveTo(56,6); c.lineTo(56,106); c.moveTo(21,21); c.lineTo(91,91); c.moveTo(91,21); c.lineTo(21,91); c.stroke()
   c.fillStyle = '#d8efd9'; c.beginPath(); c.moveTo(56,46); c.lineTo(62,62); c.lineTo(56,59); c.lineTo(50,62); c.fill()
   const p = scene.telemetry, co = Math.cos(p.yaw), si = Math.sin(p.yaw)
-  const range=s.stats.radarRange
-  for (const a of combat.targets) { const dx=a.x-p.x,dy=a.y-p.y,d=(dx*dx+dy*dy)**.5,px=(dx*co+dy*si)/range*48,py=(-dx*si+dy*co)/range*48;if(d>range||a.dead)continue;c.fillStyle=!a.hostile?'#73e8e3':a.elite?'#ffce62':'#ff6c52';const r=a.ground?3:2;c.fillRect(Math.round(56+px)-r,Math.round(56+py)-r,r*2,r*2) }
+  const range=s.radarRange,scale=48/range
+  c.save();c.beginPath();c.arc(56,56,50,0,Math.PI*2);c.clip()
+  c.setLineDash([2,3]);c.strokeStyle='rgba(255,175,98,.48)';c.beginPath()
+  for(const a of combat.targets){
+    if(!a.zone||!radarVisible(a,s))continue
+    const dx=a.zone.x-p.x,dy=a.zone.y-p.y
+    if(Math.hypot(dx,dy)>range+a.zone.radius)continue
+    const x=56+(dx*co+dy*si)*scale,y=56+(-dx*si+dy*co)*scale,r=a.zone.radius*scale
+    c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2)
+  }
+  c.stroke()
+  c.setLineDash([]);c.strokeStyle='#d28be9';c.beginPath()
+  for(const a of combat.targets){
+    if(!a.jamRadius||!radarVisible(a,s))continue
+    const dx=a.x-p.x,dy=a.y-p.y,x=56+(dx*co+dy*si)*scale,y=56+(-dx*si+dy*co)*scale,r=a.jamRadius*scale
+    c.moveTo(x+r,y);c.arc(x,y,r,0,Math.PI*2)
+  }
+  if(s.threat){
+    const x=56+Math.sin(s.threat.bearing)*43,y=56-Math.cos(s.threat.bearing)*43
+    c.setLineDash([]);c.stroke();c.beginPath();c.strokeStyle='#ff6144';c.moveTo(56,56);c.lineTo(x,y);c.stroke()
+    c.fillStyle='#ffeb9a';c.fillRect(x-2,y-2,5,5)
+  }
+  c.stroke();c.restore()
+  if(s.blackout){
+    c.fillStyle='#9cb6c959'
+    for(let i=0;i<10;i++)c.fillRect(25+14*Math.sin(s.elapsed*30+i),18+9*i,55,2)
+  }
+  for(const g of s.ghosts||[]){
+    c.fillStyle='#ff795f'
+    c.fillRect(54+Math.sin(g.angle)*g.r,54+Math.cos(g.angle)*g.r,4,4)
+  }
+  for (const a of combat.targets) { if(!radarVisible(a,s))continue;const dx=a.x-p.x,dy=a.y-p.y,px=(dx*co+dy*si)*scale,py=(-dx*si+dy*co)*scale;if(Math.hypot(dx,dy)>range||a.dead)continue;c.fillStyle=!a.hostile?'#73e8e3':a.jamRadius?'#d28be9':a.elite?'#ffce62':'#ff6c52';const r=a.ground||a.marine?3:2;c.fillRect(Math.round(56+px)-r,Math.round(56+py)-r,r*2,r*2);if(a.priority){c.strokeStyle='#fff6b8';c.strokeRect(51+px,51+py,10,10)} }
 }
-
 function tick(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now
-  audio.step({...scene.telemetry,combat:combat.state.active,paused:paused||combat.state.selecting||combat.state.over||document.hidden})
-  if (paused || combat.state.selecting || combat.state.over) return
+  audio.step({...scene.telemetry,combat:combat.state.active,paused:paused||adBusy||combat.state.selecting||combat.state.over||lifecycle.blocked||policyOpen})
+  if (paused || adBusy || lifecycle.blocked || policyOpen || combat.state.selecting || combat.state.over) return
   let turn = 0, climb = 0, boost = false
   for (const key of keys) {
     if (key === 'ArrowLeft' || key === 'KeyA') turn--
@@ -158,13 +285,13 @@ function tick(now) {
   const touchTurn=controls.stickActive?controls.stickTurn:mobile?.turn||0
   const touchClimb=(controls.stickClimb||0)*(params.invertY?-1:1)
   scene.setKeys(turn + controls.turn + touchTurn, climb + controls.climb+touchClimb, boost, controls.thrust)
-  scene.step(dt); combat.step(dt)
+  scene.step(dt); combat.setWeather(weather.state.current,weather.state.flash>0);combat.step(dt)
   weather.step(dt);weather.render()
   const state = combat.state
   const t = scene.telemetry
   $('altitude').textContent = String(Math.round(t.z)).padStart(3, '0')
   $('speed').textContent = String(Math.round(t.speed)).padStart(3, '0')
-  $('thrust-label').textContent = t.boost > .55 ? 'BOOST' : t.rolling ? 'ROLL' : 'CRUISE'
+  $('thrust-label').textContent = t.boost > .55 ? 'BOOST' : 'CRUISE'
   if (state.active) {
     updateCombatHud()
     if (frameCount % 8 === 0) drawRadar()
@@ -196,21 +323,30 @@ function toggleView() {
   scene.setParams(params); setViewLabel(); revealHint()
 }
 setViewLabel()
-
-function setCombat(value) {
+for(const m of missions)$('drill').add(new Option(m.title,m.id))
+$('launch-drill').addEventListener('click',()=>{
+  if(combat.state.active||adBusy)return
+  settings.hidden=true;setPaused(false);setCombat(true,$('drill').value)
+  root.focus({preventScroll:true})
+})
+$('wing-mode').addEventListener('click',()=>{combat.cycleWing();root.focus({preventScroll:true})})
+function setCombat(value,drill) {
+  if(adBusy)return
+  resumeAfterReward=false
   clearInputs();$('upgrade-screen').hidden=true
   if (value && !combat.state.active) {
     params.view='chase';scene.setParams(params);setViewLabel()
-    combat.start(); combatHud.hidden = false; $('radar-wrap').hidden = false;root.classList.add('in-combat')
-    $('mode-label').textContent = '海岛飞行队 / 原版肉鸽'; $('combat-toggle').innerHTML = '退出空战 <span>C</span>'
+    combat.start(drill); combatHud.hidden = false; $('radar-wrap').hidden = false;root.classList.add('in-combat')
+    rewardedAds.prepare()
+    $('mode-label').textContent = '海岛飞行队 / 空战'; $('combat-toggle').innerHTML = '退出空战 <span>C</span>'
     $('passive-panel').hidden=false;updateCombatHud()
-    hint.textContent = root.classList.contains('touch') ? '自动开火 · 左摇杆后拉爬升 / 前推下降 · 右侧翻滚 / 加速' : '自动开火 · 左键 / Q 翻滚 · 右键 / Shift 加速'
+    hint.textContent = root.classList.contains('touch') ? '自动开火 · 左摇杆后拉爬升 / 前推下降 · 按住右侧加速' : '自动开火 · 右键 / Shift 加速'
     revealHint(); $('result-screen').hidden = true
   } else if (!value && combat.state.active) {
     combat.stop(); combatHud.hidden = true; $('radar-wrap').hidden = true; $('result-screen').hidden = true;root.classList.remove('in-combat')
     $('passive-panel').hidden=true
     $('mode-label').textContent = '海岛飞行队 / 自由飞行'; $('combat-toggle').innerHTML = '开始空战 <span>C</span>'
-    hint.textContent = root.classList.contains('touch') ? '左摇杆：后拉爬升 / 前推下降 · 右侧翻滚 / 加速' : '移动鼠标转向 · 单击翻滚 · 长按加速 · 空格切换视角'; revealHint(); showMessage('返回自由飞行')
+    hint.textContent = root.classList.contains('touch') ? '左摇杆：后拉爬升 / 前推下降 · 按住右侧加速' : '移动鼠标转向 · 长按加速 · 空格切换视角'; revealHint(); showMessage('返回自由飞行')
   }
   root.focus({preventScroll:true})
 }
@@ -227,19 +363,20 @@ $('weather-mode').addEventListener('change',e=>{weather.setMode(e.target.value);
 $('pause-toggle').addEventListener('click', () => setPaused(!paused))
 $('resume').addEventListener('click', () => setPaused(false))
 $('pause-settings').addEventListener('click', () => { $('pause-screen').hidden = true; settings.hidden = false })
-$('restart').addEventListener('click', () => { $('result-screen').hidden = true; combat.stop(); setCombat(true); setPaused(false) })
-$('free-flight').addEventListener('click', () => { setCombat(false); setPaused(false) })
-function setPaused(value) { if(combat.state.selecting||combat.state.over)return;paused=value;$('pause-screen').hidden=!value;$('pause-toggle').textContent=value?'▶':'Ⅱ';if(value)clearInputs();else{last=performance.now();root.focus({preventScroll:true})} }
-
+$('restart').addEventListener('click', () => {if(adBusy)return; $('result-screen').hidden = true; combat.stop(); setCombat(true); setPaused(false) })
+$('free-flight').addEventListener('click', () => {if(adBusy)return; setCombat(false); setPaused(false) })
+function setPaused(value) { if(!combat||combat.state.selecting||combat.state.over)return;paused=value;$('pause-screen').hidden=!value;$('pause-toggle').textContent=value?'▶':'Ⅱ';if(value){clearInputs();audio.suspend()}else{last=performance.now();audio.unlock();root.focus({preventScroll:true})} }
 const FLY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ShiftLeft: 'boost', ShiftRight: 'boost' }
 window.addEventListener('keydown', e => {
+  if(adBusy){e.preventDefault();return}
+  if(policyOpen){if(e.code==='Escape')$('privacy-close').click();return}
   if(combat.state.selecting){if(e.repeat||(e.code!=='Tab'&&e.code!=='Enter'))e.preventDefault();if(e.code==='KeyR'&&!e.repeat)refreshUpgrades();if(['Digit1','Digit2','Digit3','Numpad1','Numpad2','Numpad3'].includes(e.code)&&!e.repeat){const u=combat.state.choices[Number(e.code.slice(-1))-1];if(u)selectUpgrade(u.id)}return}
   if (e.target.closest('input,select,a')) return
   if (e.code === 'Escape' && !settings.hidden) { settings.hidden = true; root.focus({preventScroll:true}); return }
   if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
   if (e.code === 'Space') toggleView()
-  else if (e.code === 'KeyQ') roll()
+  else if (e.code === 'KeyV') combat.cycleWing()
   else if (e.code === 'KeyC') setCombat(!combat.state.active)
   else if (e.code === 'KeyP' || e.code === 'Escape') setPaused(!paused)
   else if (e.code === 'KeyF') document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.()
@@ -251,16 +388,11 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => {
   keys.delete(e.code)
 })
-window.addEventListener('blur', ()=>{clearInputs();mobile?.reset()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInputs();audio.step({paused:true})}})
-
 function pointerPosition(e) {const p=mobile.coordinates(e.clientX,e.clientY);scene.pointerMove((p.x-parseFloat(world.style.left||0))/scale,(p.y-parseFloat(world.style.top||0))/scale)}
 root.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') root.focus({preventScroll:true}) })
 root.addEventListener('pointermove', e => {
-  if (e.target.closest('.ui') || paused || combat.state.selecting || combat.state.over) return
+  if (e.target.closest('.ui') || paused || lifecycle.blocked || policyOpen || combat.state.selecting || combat.state.over) return
   pointerPosition(e)
-  const state = combat.state
-  if (controls.pointerDown && Math.hypot(e.clientX-controls.downX,e.clientY-controls.downY)>12) controls.dragged=true
 })
 root.addEventListener('pointerdown', e => {
   if (e.target.closest('.ui') || paused || combat.state.selecting || combat.state.over) return
@@ -273,7 +405,7 @@ root.addEventListener('pointerdown', e => {
     try { root.setPointerCapture(e.pointerId) } catch {}
   } else {
     controls.pointerDown=true; controls.downX=e.clientX; controls.downY=e.clientY; controls.downAt=performance.now(); controls.dragged=false
-    if (e.button === 0) {if(combat.state.active)roll();else scene.press()}
+    if (e.button === 0 && !combat.state.active) scene.press()
     if (e.button === 2) controls.pointerBoost=true
     try { root.setPointerCapture(e.pointerId) } catch {}
   }
@@ -281,15 +413,12 @@ root.addEventListener('pointerdown', e => {
 root.addEventListener('pointerup', e => {
   if(e.target.closest('.ui')&&!controls.pointerDown)return
   if (e.pointerType === 'touch' && controls.touchId !== e.pointerId) return
-  const tap = !controls.dragged && performance.now()-controls.downAt<260
-  if (e.pointerType === 'touch' && tap && !combat.state.active) scene.roll()
-  else if (e.pointerType !== 'touch') {if(e.button===0&&!combat.state.active)scene.release();if(e.button===2)controls.pointerBoost=false}
+  if (e.pointerType !== 'touch') {if(e.button===0&&!combat.state.active)scene.release();if(e.button===2)controls.pointerBoost=false}
   controls.pointerDown=false; controls.touchId=undefined
   if (e.pointerType === 'touch') scene.pointerLeave()
 })
 root.addEventListener('pointercancel', () => {clearInputs();controls.touchId=undefined})
 root.addEventListener('contextmenu', e => e.preventDefault())
-
 function holdButton(id, onDown, onUp) {
   const button=$(id); let held=null
   const release=e=>{e.stopPropagation();if(held===null||(e.pointerId!==undefined&&e.pointerId!==held))return;held=null;onUp();button.classList.remove('pressed');try{button.releasePointerCapture(e.pointerId)}catch{};root.focus({preventScroll:true})}
@@ -299,21 +428,18 @@ function holdButton(id, onDown, onUp) {
 }
 holdButton('touch-boost',()=>{controls.boost=true;keys.add('TouchBoost')},()=>{controls.boost=false;keys.delete('TouchBoost')})
 createFlightStick($('flight-stick'),root,controls,()=>!paused&&!combat.state.selecting&&!combat.state.over,()=>scene.pointerLeave())
-$('touch-roll').addEventListener('pointerdown',e=>{e.stopPropagation();roll()})
-
 const padKind = id => /054c|dualsense|dualshock|playstation/i.test(id) ? 'PlayStation' : '手柄'
 let padName = ''
 function gamepadStep() {
-  if(paused||combat.state.selecting||combat.state.over)return
+  if(paused||lifecycle.blocked||policyOpen||combat.state.selecting||combat.state.over)return
   let pad
   try { pad = [...navigator.getGamepads()].find(g => g?.connected && g.axes?.length>=2) } catch { return }
   if (!pad) { controls.turn=controls.climb=controls.thrust=0;padName=''; return }
   const dead = x => Math.abs(x)<.16 ? 0 : Math.sign(x)*(Math.abs(x)-.16)/.84
   controls.turn=dead(pad.axes[0]); controls.climb=-dead(pad.axes[1]); controls.thrust=pad.buttons[7]?.value||0
   const pressed = i => !!pad.buttons[i]?.pressed
-  if (pressed(0) && !controls.padRoll) roll()
   if (pressed(3) && !controls.padView) toggleView()
-  controls.padRoll=pressed(0); controls.padView=pressed(3)
+  controls.padView=pressed(3)
   if (padName !== padKind(pad.id)) {padName=padKind(pad.id);showMessage(`${padName} 已连接`,1100)}
 }
 const originalTick = tick
@@ -321,14 +447,13 @@ mobile=createMobileControls(root,controls,clearInputs)
 // Sample gamepads continuously; animation remains driven by the same frame clock.
 const tickWithPad = now => { gamepadStep(); originalTick(now); requestAnimationFrame(tickWithPad) }
 requestAnimationFrame(tickWithPad)
-
 const splash = $('boot'), canvasTimer = setInterval(() => {
   if (world.width > 0 && world.height > 0) { clearInterval(canvasTimer); splash.style.opacity='0'; setTimeout(()=>splash.remove(),480); root.focus({preventScroll:true}) }
 }, 100)
-
 flame.addEventListener('webglcontextlost', e => { e.preventDefault(); flameGpu = null; flameFailed = true; params.flameStyle = 'pixel'; scene.setParams(params); paintSettings() })
 if (new URLSearchParams(location.search).has('inspect')) {
   window.flightLab = { scene, combat, params, setCombat, setPaused, applyPreset, controls, keys,audio,weather,
     get paused() { return paused }, snapshot() { return { ...scene.telemetry, combat: combat.state, width: world.width, height: world.height } } }
 }
-if (touchScreen) hint.textContent = '左摇杆：后拉爬升 / 前推下降 · 右侧翻滚 / 加速'
+if (touchScreen) hint.textContent = '左摇杆：后拉爬升 / 前推下降 · 按住右侧加速'
+if(new URLSearchParams(location.search).has('record'))import('./gameplay-recorder.js').then(({installGameplayRecorder})=>installGameplayRecorder({root,audio,start:()=>setCombat(true),combat,params}))

@@ -13,7 +13,8 @@ for(const [id,voxels]of Object.entries(UNIT_MODELS)){
   assert.ok(m.bounds[2][1]-m.bounds[2][0]>=10,id+' has real height')
   assert.ok(m.faces.length<voxels.length*6)
 }
-checks.push('All 11 unit volumes have six-sided geometry and actual height; hidden faces are removed and coplanar faces merged')
+assert.ok(Object.values(ENEMIES).every(a=>UNIT_MODELS[a.model]),'Every enemy has an actual voxel model')
+checks.push('All unit volumes have six-sided geometry and actual height; hidden faces are removed and coplanar faces merged')
 const W=100,H=90,basis=[[1,0,0],[0,1,0],[0,0,1]],camera={x:0,y:0,z:0,cos:Math.cos(.7),sin:Math.sin(.7),q:.003,scale:9,tan:.65,cx:50,cy:56}
 const draw=objects=>{const fb=new Uint32Array(W*H),zb=new Float32Array(W*H).fill(1e9);for(const o of objects)drawVoxelMesh(mesh,o,basis,1,camera,fb,zb,W,H);return fb}
 const lit=draw([{x:0,y:0,z:0}]);assert.ok(new Set([...lit].filter(Boolean)).size>=3,'Top and side faces receive different lighting')
@@ -35,7 +36,7 @@ combat.effects.push({kind:'missile',enemy:true,x:240,y:120,z:140,life:0,maxLife:
 checks.push('Enemy and friendly missed missiles detonate once at their final position on timeout; flares remain safe')
 // Force level-ups through actual upgrade flow: both naval types must enter live encounters.
 for(let i=0;i<19;i++){combat.awardXP(combat.state.xpNext);combat.chooseUpgrade(combat.state.choices[0].id)}
-for(const type of ['gunboat','warship']){
+for(const type of ['gunboat','warship','carrier']){
   const ship=combat.targets.find(a=>a.type===type);assert.ok(ship,type+' spawns')
   assert.ok(ship.x>=60&&ship.z<3,'Ships spawn only on ocean at sea level')
   Object.assign(ship,{x:210,y:-120,z:2,shot:0,sam:0,yaw:0})
@@ -43,12 +44,12 @@ for(const type of ['gunboat','warship']){
   assert.ok(Math.hypot(ship.x-before.x,ship.y-before.y)>0,'Ship patrol moves')
   assert.ok(ship.z<3&&ship.x>=60,'Ship remains at sea level on water')
   assert.ok(combat.effects.some(e=>e.enemy&&e.kind==='bullet'),'Naval cannon fires')
-  if(type==='warship')assert.ok(combat.effects.some(e=>e.enemy&&e.kind==='missile'),'Frigate SAM fires')
+  if(type==='warship')assert.ok(combat.effects.some(e=>e.enemy&&e.kind==='missile'),'Destroyer SAM fires')
   assert.ok(ENEMIES[type].xp>ENEMIES.fighter.xp,'Naval enemies award extra XP')
 }
 const ship=combat.targets.find(a=>a.type==='warship');Object.assign(ship,{x:210,y:-120,z:2,shot:999,sam:999,hp:1,maxHp:65,speed:0})
 combat.targets.filter(a=>a!==ship).forEach(a=>Object.assign(a,{x:650,y:200,shot:999,sam:999,speed:0}))
 combat.effects.push({kind:'bullet',enemy:false,x:ship.x,y:ship.y,z:12,px:ship.x,py:ship.y,pz:12,vx:0,vy:0,vz:0,damage:100,life:1,maxLife:1})
 step(1);assert.ok(ship.dead,'Naval hull accepts player fire');assert.ok(combat.state.kills>0);assert.ok(combat.state.xp>0||combat.state.selecting)
-checks.push('Both sea enemies spawn, patrol, fire, accept hull hits and grant XP; frigate launches homing SAMs')
-const report={version:'1.6.3',passed:true,checks};await writeFile(new URL('../artifacts/geometry-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
+checks.push('All three ships spawn, patrol and fire at sea level; destroyer launches homing SAMs, accepts hull hits and grants XP')
+const report={version:'1.8.0',passed:true,checks};await writeFile(new URL('../artifacts/geometry-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))

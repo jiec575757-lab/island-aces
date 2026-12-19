@@ -1,0 +1,208 @@
+import { UNIT_MODELS } from './unit-models.js?v=1.8.0'
+
+// Each model uses the same integer [x,y,z,rgb] format as the combat units.
+const ink=[24,30,39],dark=[48,55,68],steel=[88,98,114],rim=[148,163,175],silver=[202,212,215]
+const orange=[236,85,18],gold=[255,177,52],light=[255,241,178],brass=[165,97,37]
+const cyan=[41,183,200],ice=[142,249,255],teal=[8,93,118],violet=[162,124,202],purple=[88,70,137]
+const red=[213,53,47],rose=[255,134,101],mint=[98,241,184],green=[30,140,109]
+const sides=[-1,1]
+
+export const UPGRADE_PARTS={
+  rapid:'多管机炮',speed:'矢量喷口',damage:'穿甲弹组',shield:'护盾发生器',
+  crit:'反射式瞄准镜',critDamage:'高能弹头',missile:'猎隼导弹',flare:'热焰投放器',
+  drone:'无人机群',wingman:'守望僚机',ground:'支援炮塔',regen:'纳米维修箱',
+  armor:'复合装甲板',vampire:'回收泵',cloak:'光学隐形机体',secondary:'双联副炮',
+  radar:'雷达天线',laser:'脉冲发射器'
+}
+
+function volume(draw){
+  const cells=new Map()
+  function dot(x,y,z,color){
+    x=Math.round(x);y=Math.round(y);z=Math.round(z)
+    cells.set(x+','+y+','+z,[x,y,z,color])
+  }
+  function box(x,y,z,w,l,h,color){
+    for(let a=0;a<w;a++)for(let b=0;b<l;b++)for(let k=0;k<h;k++)dot(x+a,y+b,z+k,color)
+  }
+  // Round sections in the x-z plane, or in the x-y plane when upright.
+  function disk(x,y,z,r,color,hole=0,upright=false){
+    for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){
+      const d=Math.hypot(i,j)
+      if(d<=r+.32 && d>=hole-.3)dot(x+i,y+(upright?j:0),z+(upright?0:j),color)
+    }
+  }
+  function drum(y,len,r,color,x=0,z=0){
+    for(let i=y;i<y+len;i++)disk(x,i,z,r,color)
+  }
+  function post(x,y,z,h,r,color){
+    for(let i=z;i<z+h;i++)disk(x,y,i,r,color,0,true)
+  }
+  function stamp(id,x,y,z,modify){
+    for(const [u,v,w,c] of UNIT_MODELS[id]){
+      const color=modify?modify(u,v,w,c):c
+      if(color)dot(x+u,y+v,z+w,color)
+    }
+  }
+  draw({dot,box,disk,drum,post,stamp})
+  return [...cells.values()]
+}
+const parts={
+  rapid({drum,box,disk}){
+    drum(-16,13,7,steel);drum(-15,2,8,dark);drum(-8,2,7,orange);drum(-5,3,8,rim)
+    drum(-2,2,7,dark);drum(0,17,2,ink)
+    box(-4,-13,7,9,7,2,dark);box(-3,-13,9,7,2,1,gold)
+    for(let i=0;i<6;i++){
+      const x=Math.round(5*Math.sin(i*Math.PI/3)),z=Math.round(5*Math.cos(i*Math.PI/3))
+      drum(0,20,1,rim,x,z);disk(x,20,z,1,silver);disk(x,21,z,0,ink)
+    }
+    for(const y of [4,5,15,16,17])drum(y,1,7,y===16?orange:steel)
+    for(let i=0;i<5;i++)drum(-12,9,1,gold,-8,i*2-4)
+  },
+  speed({drum,disk,dot,box}){
+    drum(-16,21,8,steel);drum(-14,2,9,rim);drum(-8,2,9,dark);drum(0,2,9,orange)
+    for(const x of sides)box(x*9-1,-12,-2,3,17,5,dark)
+    for(let y=4;y<=14;y++){
+      const r=8+Math.floor((y-4)/4)
+      for(let i=0;i<90;i++){
+        const a=i*Math.PI/45
+        for(const rr of [r,r-1])dot(Math.cos(a)*rr,y,Math.sin(a)*rr,y===14?rim:i%9<2?ink:i%9<5?steel:dark)
+      }
+    }
+    for(let r=8;r>=0;r--)disk(0,12,0,r,[light,light,light,gold,gold,orange,orange,red,ink][r])
+    for(let i=0;i<5;i++)box(-4,-13+i*3,8,9,1,1,i===2?gold:rim)
+  },
+  damage({post,box}){
+    for(const [x,y,z] of [[-8,0,1],[0,-3,6],[8,0,0]]){
+      post(x,y,z,13,3,brass);post(x,y,z+1,2,3,gold);post(x,y,z+11,1,3,gold)
+      post(x,y,z+13,3,2,orange);post(x,y,z+16,4,2,rim)
+      post(x,y,z+20,2,1,silver);post(x,y,z+22,2,0,light)
+      box(x-2,y+2,z+4,1,1,7,gold)
+    }
+    box(-12,0,6,25,3,4,dark);box(-12,3,8,25,1,1,rim)
+  },
+  shield({box,dot,post}){
+    post(0,0,-3,3,8,dark);post(0,0,0,1,7,steel);post(0,0,1,2,5,cyan)
+    for(let z=2;z<=24;z++){
+      const w=Math.min(12,Math.round((z-2)*1.15),Math.round((27-z)*1.6))
+      for(let x=-w;x<=w;x++){
+        const y=3-Math.floor(Math.abs(x)/4)
+        const edge=w-Math.abs(x)
+        for(let j=0;j<=2;j++)dot(x,y-j,z,edge<2||z>22?rim:dark)
+        dot(x,y+1,z,edge===0||z===24?ice:edge<3||z>21?cyan:x<0?teal:dark)
+      }
+    }
+    box(-1,5,8,3,1,11,ice);box(-5,5,12,11,1,3,ice)
+  },
+  crit({drum,disk,box}){
+    box(-6,-8,-11,13,18,3,steel);box(-5,-7,-8,11,13,3,dark)
+    drum(-8,10,9,dark);drum(-7,2,10,rim);drum(1,3,10,steel);drum(4,1,9,ink)
+    disk(0,5,0,8,cyan);disk(0,6,0,7,teal);disk(0,7,0,6,dark)
+    disk(0,8,0,4,gold,4);box(0,8,-7,1,1,15,orange);box(-7,8,0,15,1,1,orange)
+    box(-1,9,-1,3,1,3,light);box(-3,-4,9,7,6,3,rim);box(-2,-4,12,5,6,1,dark)
+    box(-6,7,3,3,1,2,ice)
+  },
+  critDamage({post,box,dot}){
+    post(0,0,-9,3,7,dark);post(0,0,-6,9,6,steel);post(0,0,-4,3,6,red)
+    post(0,0,3,2,6,gold);post(0,0,5,4,5,orange);post(0,0,9,2,3,gold)
+    for(const x of sides)box(x*6-1,-1,-8,3,3,9,rim)
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI/5
+      for(let r=1;r<(i%2?7:12);r++){
+        const l=r<5?1:0
+        for(let k=-l;k<=l;k++)dot(Math.cos(a)*r+k,1,13+Math.sin(a)*r,r<4?light:r<7?gold:orange)
+      }
+    }
+    post(0,0,11,5,2,light)
+  },
+  missile({stamp}){stamp('missile',0,0,0)},
+  flare({box,dot}){
+    box(-10,-4,-4,21,10,8,dark);box(-11,-4,-1,23,10,3,steel);box(-10,-4,4,21,10,1,rim)
+    for(let x=-8;x<=8;x+=4){
+      for(const y of [-2,3])box(x-1,y-1,4,3,3,1,ink)
+      box(x-1,6,-1,3,1,2,orange)
+      for(let i=0;i<12;i++){
+        const z=5+i+(x===0?6:0),u=x*(1+i*.075)
+        dot(u,2,z,i>7?gold:rim)
+        if(i>7)dot(u+1,2,z,orange)
+        if(i===11){box(u-2,2,z,5,1,1,light);box(u,2,z-2,1,1,5,light)}
+      }
+    }
+  },
+  drone({stamp}){stamp('drone',0,-15,5);for(const s of sides)stamp('drone',s*21,10,0)},
+  wingman({stamp}){stamp('ally',0,0,0)},
+  ground({stamp}){stamp('support',0,0,0)},
+  regen({box}){
+    box(-11,-6,0,23,13,13,steel);box(-10,-5,13,21,11,2,silver)
+    box(-11,-6,10,23,13,2,green);box(-7,7,0,15,1,12,dark)
+    for(const s of sides){
+      box(s*9-1,-6,-1,3,14,16,dark);box(s*9-1,8,9,3,1,3,rim)
+      box(s*5-1,-1,14,2,3,4,steel)
+    }
+    box(-6,-1,18,12,3,2,ink)
+    box(-1,8,1,3,1,10,mint);box(-5,8,5,11,1,3,mint)
+    box(-12,-3,3,1,7,5,green)
+  },
+  armor({box}){
+    for(let layer=0;layer<3;layer++){
+      const y=layer*5,z=-layer*3,w=12-layer*2
+      for(let i=0;i<15;i++){
+        const dx=Math.max(0,Math.abs(i-7)-4),r=w-dx
+        box(-r,y+Math.floor(i/4),z+i,r*2+1,4,1,i<2?ink:layer===2?steel:dark)
+        box(-r+1,y+Math.floor(i/4)+4,z+i,r*2-1,1,1,i===14?silver:i>11?rim:layer===2?steel:dark)
+      }
+      if(layer===2)for(const s of sides)for(let i=0;i<7;i++)box(i*s,18,2-Math.floor(i/2),1,1,3,gold)
+    }
+  },
+  vampire({box,post}){
+    post(0,0,-2,4,7,ink);post(0,0,1,2,7,rim)
+    post(0,0,3,15,5,red);post(0,0,13,5,5,teal);post(0,0,18,3,7,steel);post(0,0,21,3,3,dark)
+    for(const s of sides){
+      box(s*6-1,-1,2,2,3,17,rim);box(s*9-1,-1,5,2,3,14,dark)
+      box(s<0?-10:4,-1,4,7,3,2,steel);box(s<0?-10:4,-1,18,7,3,2,steel)
+      box(s*9-1,-1,10,2,3,3,orange)
+    }
+    box(-3,4,4,1,1,12,rose);box(-1,6,6,3,1,7,light);box(-3,6,8,7,1,3,light)
+  },
+  cloak({stamp,box}){
+    stamp('ally',0,0,0,(x,y,z,c)=>x<0?c:y%3===0?null:z>=3?violet:purple)
+    for(let i=0;i<5;i++)box(7+i%2*4,-8+i*6,6,9+i%3*3,1,1,i%2?ice:violet)
+  },
+  secondary({post,box,drum}){
+    post(0,0,-4,3,10,dark);post(0,0,-1,2,9,rim);post(0,0,1,4,8,steel)
+    box(-6,-5,5,13,12,4,rim);box(-3,-5,9,7,5,3,dark);box(-2,0,10,5,1,2,cyan)
+    for(const s of sides){
+      const x=5*s
+      drum(5,6,3,dark,x,6);drum(10,13,1,silver,x,6)
+      drum(20,4,2,steel,x,6);drum(22,1,2,orange,x,6);drum(24,1,1,ink,x,6)
+    }
+  },
+  radar({post,box,dot}){
+    post(0,0,-5,3,8,dark);post(0,0,-2,2,7,rim);post(0,0,0,6,3,steel)
+    for(let u=-14;u<=14;u++)for(let v=-9;v<=9;v++){
+      const d=(u/14)**2+(v/9)**2
+      if(d>1)continue
+      const y=Math.round(4*d-v*.42)
+      for(let i=0;i<2;i++)dot(u,y+i,12+v,i===0?dark:d>.82?silver:u%5===0||v%4===0?rim:steel)
+    }
+    for(let i=0;i<=10;i++)for(const s of sides)dot(s*(10-i),4+i*.6,9+i*.6,dark)
+    box(-1,10,14,3,3,3,orange);box(-1,13,15,3,1,1,light)
+    box(-4,7,-2,9,1,1,cyan)
+  },
+  laser({box,drum,disk}){
+    drum(-14,22,5,dark);drum(-14,5,6,rim);drum(-8,2,6,orange)
+    for(let i=-5;i<8;i+=3)drum(i,1,6,steel)
+    drum(8,4,5,rim);disk(0,12,0,4,ink);disk(0,13,0,3,gold)
+    drum(14,14,1,light)
+    for(const s of sides){
+      box(s*6-1,-9,-2,3,27,5,steel);box(s*6-1,-8,3,3,25,1,rim)
+      box(s*6-1,12,4,3,5,1,gold)
+    }
+    box(-1,-8,6,3,15,1,gold)
+  }
+}
+const cache=new Map()
+export function upgradeVoxels(id){
+  if(!cache.has(id))cache.set(id,volume(parts[id]))
+  return cache.get(id)
+}
+

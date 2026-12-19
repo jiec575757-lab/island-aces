@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $gameRoot = Split-Path -Parent $PSScriptRoot
-$gameUrl = 'http://127.0.0.1:4192/'
+$gameUrl = 'http://127.0.0.1:4293/'
 try {
   $existing = Invoke-WebRequest -UseBasicParsing -Uri $gameUrl -TimeoutSec 2
   if ($existing.StatusCode -eq 200 -and $existing.Content -match 'ISLAND ACES') {

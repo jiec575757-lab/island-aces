@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs')
 const {chromium}=require('C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
-const base=process.env.ISLAND_URL||'http://127.0.0.1:4192/',out=__dirname+'/../artifacts',checks=[],visuals=[],errors=[]
+const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=__dirname+'/../artifacts',checks=[],visuals=[],errors=[]
 let browser
 ;(async()=>{
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'})
@@ -34,6 +34,7 @@ let browser
     assert.equal((await p.locator('#upgrade-refresh').textContent()).trim(),'');assert.equal(await p.locator('.upgrade-actions small,#upgrade-subtitle,.upgrade-dialog footer,.upgrade-dialog>small,.upgrade-card>small').count(),0)
     const exhausted=await ids();await p.keyboard.press('r');assert.deepEqual(await ids(),exhausted)
     const bounds=await p.locator('#upgrade-refresh').boundingBox();assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=size.width+1&&bounds.y+bounds.height<=size.height+1)
+    assert.equal(await p.locator(".upgrade-card strong").count(),3)
     await p.screenshot({path:out+`/refresh-${size.width}x${size.height}.png`})
     const chosen=(await ids())[1];await p.locator('.upgrade-card').nth(1).click();assert.equal(await p.evaluate(id=>flightLab.combat.state.ranks[id],chosen),1);assert.equal(await p.locator('#upgrade-screen').isVisible(),false)
     await p.evaluate(()=>{const f=flightLab;f.params.view='cockpit';f.scene.setParams(f.params);for(let i=0;i<100;i++)f.combat.step(.05);f.combat.damage(99999)})
