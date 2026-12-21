@@ -55,7 +55,7 @@ for(const options of [{showFails:true},{showFails:true,loadFails:true}]){
   const combat=createCombat({get telemetry(){return {...p}},groundAt(){return 0},restart(){},setCombat(){},release(){}},()=>{},()=>0,{autoFire:false})
   combat.start();const run=combat.runId
   for(const a of combat.targets)Object.assign(a,{speed:0,shot:999,sam:999})
-  for(let i=0;i<100;i++)combat.step(.02)
+  for(let i=0;i<260;i++)combat.step(.02)
   combat.awardXP(combat.state.xpNext);combat.chooseUpgrade(combat.state.choices[0].id)
   const before=combat.state
   combat.damage(9999);assert.equal(combat.state.over,true)

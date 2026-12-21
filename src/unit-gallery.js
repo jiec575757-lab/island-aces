@@ -1,4 +1,4 @@
-import { UNIT_MODELS } from './unit-models.js?v=2.3.0'
+import { UNIT_MODELS } from './unit-models.js?v=2.4.0'
 import { buildVoxelMesh } from './voxel-mesh.js'
 import { drawVoxelMesh } from './voxel-renderer.js'
 import { UPGRADES } from './upgrades.js'
@@ -13,6 +13,7 @@ UPGRADES.forEach(({id,name},i)=>{
   gear.append(article)
 })
 const definitions=[
+  ['hq','HQ / 敌方总基地','双跑道 · 塔台雷达 · 地面机库 · 摧毁即获胜'],
   ['fighter','F-07 / 巡逻战机','原机体积重建 · 立体座舱 · 双发喷口'],
   ['fast','F-09 / 疾风截击机','鸭翼 · 三角翼 · 黄色识别带'],
   ['tank','A-12 / 重甲攻击机','宽直翼 · 机背肩甲 · 双侧装甲舱'],

@@ -1,7 +1,7 @@
 const {stickEvent}=require('./browser-stick.cjs');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 let playwright;
-try{playwright=require(process.env.ISLAND_PLAYWRIGHT||'playwright')}catch{playwright=require('C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')}
+try{playwright=require(process.env.ISLAND_PLAYWRIGHT||'playwright')}catch{playwright=require(require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')}
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/';
 const out=path.join(__dirname,'..','artifacts');fs.mkdirSync(out,{recursive:true});
 let browser;
@@ -30,25 +30,25 @@ let browser;
  checks.push('Pause freezes simulation and resume restores keyboard focus');
  // Start without advancing time: assert the actual opening positions surround the pilot.
  const spawn=await page.evaluate(()=>{flightLab.setCombat(true);const p=flightLab.scene.telemetry;return flightLab.combat.targets.map(a=>Math.atan2(a.x-p.x,-(a.y-p.y)))});
- assert.equal(await page.evaluate(()=>flightLab.params.view),'chase');assert.equal(await page.locator('#view-label').textContent(),'追尾');assert.equal(spawn.length,4);const sorted=spawn.map(a=>(a+Math.PI*2)%(Math.PI*2)).sort((a,b)=>a-b);assert.ok(sorted.every((a,i)=>(sorted[(i+1)%4]+(i===3?Math.PI*2:0)-a)>1.3));
+ assert.equal(await page.evaluate(()=>flightLab.params.view),'chase');assert.equal(await page.locator('#view-label').textContent(),'追尾');assert.equal(spawn.length,3);assert.equal(await page.evaluate(()=>flightLab.combat.targets.filter(a=>a.takeoff).length),2);
  await page.mouse.click(640,400);await page.clock.runFor(1000);
  await page.mouse.down({button:'right'});await page.clock.runFor(350);assert.ok(await page.evaluate(()=>flightLab.scene.telemetry.boost>.8));await page.mouse.up({button:'right'});assert.equal(await page.evaluate(()=>flightLab.controls.pointerBoost),false);
  await page.clock.runFor(2000);await page.keyboard.press('q');assert.equal(await page.evaluate(()=>typeof flightLab.combat.requestRoll),'undefined');
- checks.push('Four opening sectors, right click boosts, no keyboard roll');
+ checks.push('Dual runway opening, right click boosts, no keyboard roll');
  const targetFire=await page.evaluate(()=>{
    const c=flightLab.combat,step=n=>{for(let i=0;i<n;i++)c.step(.02)};
-   c.start();const p=flightLab.scene.telemetry,sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),t=c.targets[0];c.targets.forEach(a=>Object.assign(a,{x:p.x+cs*650,y:p.y+sn*650,z:p.z,speed:0,shot:999,sam:999,hp:10000,maxHp:10000}));
+   c.start();const p=flightLab.scene.telemetry,sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),t=c.targets[1];c.targets.forEach(a=>Object.assign(a,{takeoff:null,x:p.x+cs*650,y:p.y+sn*650,z:p.z,speed:0,shot:999,sam:999,hp:10000,maxHp:10000}));
    step(15);const idle={ammo:c.state.ammo,firing:c.state.firing};
    Object.assign(t,{x:p.x+sn*200,y:p.y-cs*200});step(20);const aimed={ammo:c.state.ammo,firing:c.state.firing};
    Object.assign(t,{x:p.x-sn*180,y:p.y+cs*180});step(15);const behind={ammo:c.state.ammo,firing:c.state.firing};
    Object.assign(t,{x:p.x+sn*800,y:p.y-cs*800});step(5);const far={ammo:c.state.ammo,firing:c.state.firing};
    Object.assign(t,{x:p.x+sn*200,y:p.y-cs*200,dead:true});step(5);const dead={ammo:c.state.ammo,firing:c.state.firing};
-   c.start();return{idle,aimed,behind,far,dead}
+   c.start();c.targets.push(c.targets.shift());c.targets.forEach(a=>a.takeoff=null);return{idle,aimed,behind,far,dead}
  });assert.deepEqual(targetFire.idle,{ammo:60,firing:false});assert.ok(targetFire.aimed.firing&&targetFire.aimed.ammo<60,JSON.stringify(targetFire));assert.ok(!targetFire.behind.firing&&targetFire.behind.ammo>targetFire.aimed.ammo);assert.equal(targetFire.far.firing,false);assert.equal(targetFire.dead.firing,false);
  checks.push('Live cannon fires only at a frontal target within range; empty sky, rear, distant and dead targets preserve ammo');
  await page.evaluate(()=>{const p=flightLab.scene.telemetry,s=Math.sin(p.yaw),c=Math.cos(p.yaw);flightLab.combat.targets.forEach((a,i)=>Object.assign(a,{x:p.x+s*(i?850:115)+c*(i?i*15:0),y:p.y-c*(i?850:115)+s*(i?i*15:0),z:p.z,yaw:p.yaw,speed:0,hp:i?100:1,shot:999,sam:999}))});
  await page.clock.runFor(450);assert.ok(await page.evaluate(()=>flightLab.combat.state.kills>=1));assert.ok(await page.evaluate(()=>flightLab.combat.state.score>=100));assert.equal(await page.evaluate(()=>flightLab.combat.state.firing),false);
- const hud=await page.evaluate(()=>{const h=document.querySelector('#combat-hud'),c=document.querySelector('#pixel-hud'),style=getComputedStyle(h),ctx=c.getContext('2d'),bytes=ctx.getImageData(0,0,c.width,c.height).data;return {children:h.children.length,border:style.borderTopWidth,background:style.backgroundColor,height:h.getBoundingClientRect().height,alpha:[...new Set(Array.from(bytes).filter((_,i)=>i%4===3))],label:c.getAttribute('aria-label'),ammo:Number(c.dataset.ammo)}});assert.equal(hud.children,2);assert.equal(hud.border,'0px');assert.equal(hud.background,'rgba(0, 0, 0, 0)');assert.ok(hud.height<=76);assert.deepEqual(hud.alpha.sort((a,b)=>a-b),[0,255]);assert.match(hud.label,/血量.*弹药.*等级.*经验/);assert.equal(hud.ammo,await page.evaluate(()=>Math.floor(flightLab.combat.state.ammo)));assert.ok(hud.ammo<=60);
+ const hud=await page.evaluate(()=>{const h=document.querySelector('#combat-hud'),c=document.querySelector('#pixel-hud'),style=getComputedStyle(h),ctx=c.getContext('2d'),bytes=ctx.getImageData(0,0,c.width,c.height).data;return {children:h.children.length,border:style.borderTopWidth,background:style.backgroundColor,height:h.getBoundingClientRect().height,alpha:[...new Set(Array.from(bytes).filter((_,i)=>i%4===3))],label:c.getAttribute('aria-label'),ammo:Number(c.dataset.ammo)}});assert.equal(hud.children,2);assert.equal(hud.border,'0px');assert.equal(hud.background,'rgba(0, 0, 0, 0)');assert.ok(hud.height<=102);assert.deepEqual(hud.alpha.sort((a,b)=>a-b),[0,255]);assert.match(hud.label,/血量.*弹药.*等级.*经验/);assert.equal(hud.ammo,await page.evaluate(()=>Math.floor(flightLab.combat.state.ammo)));assert.ok(hud.ammo<=60);
  await page.screenshot({path:out+'/desktop-combat.png'});
  // A valid target keeps automatic fire active across mouse release.
  await page.evaluate(()=>{const p=flightLab.scene.telemetry,a=flightLab.combat.targets[0];Object.assign(a,{x:p.x+Math.sin(p.yaw)*200,y:p.y-Math.cos(p.yaw)*200,z:p.z,hp:10000,maxHp:10000,speed:0,shot:999,sam:999})});
@@ -56,21 +56,21 @@ let browser;
  // Upgrade modal freezes both clocks, retains choices and accepts keyboard/card selection.
  await page.evaluate(()=>flightLab.combat.awardXP(flightLab.combat.state.xpNext));await page.clock.runFor(80);assert.ok(await page.locator('#upgrade-screen').isVisible());assert.equal(await page.locator('.upgrade-card').count(),3);
  const frozenRun=await page.evaluate(()=>({scene:flightLab.scene.telemetry.time,combat:flightLab.combat.state.elapsed,choices:flightLab.combat.state.choices}));await page.clock.runFor(1200);assert.deepEqual(await page.evaluate(()=>({scene:flightLab.scene.telemetry.time,combat:flightLab.combat.state.elapsed,choices:flightLab.combat.state.choices})),frozenRun);
- await page.keyboard.press('Escape');assert.ok(await page.locator('#upgrade-screen').isVisible());await page.screenshot({path:out+'/desktop-upgrade.png'});await page.keyboard.press('1');assert.equal(await page.locator('#upgrade-screen').isVisible(),false);assert.equal(await page.evaluate(()=>Object.values(flightLab.combat.state.ranks).reduce((a,b)=>a+b,0)),1);assert.ok(await page.evaluate(()=>flightLab.combat.state.enemies>=5));
+ await page.keyboard.press('Escape');assert.ok(await page.locator('#upgrade-screen').isVisible());await page.screenshot({path:out+'/desktop-upgrade.png'});await page.keyboard.press('1');assert.equal(await page.locator('#upgrade-screen').isVisible(),false);assert.equal(await page.evaluate(()=>Object.values(flightLab.combat.state.ranks).reduce((a,b)=>a+b,0)),1);assert.ok(await page.evaluate(()=>flightLab.combat.state.enemies===2));
  await page.evaluate(()=>flightLab.combat.awardXP(150));const queued=await page.evaluate(()=>flightLab.combat.state.pending);assert.ok(queued>1);for(let i=0;i<queued;i++)await page.locator('.upgrade-card').nth(1).click();assert.equal(await page.evaluate(()=>flightLab.combat.state.pending),0);
  checks.push('XP HUD, unique fixed three choices, full freeze, no Escape skip, keyboard/card choice and queued levels');
  // Offscreen arrows are pixels on the final rendered frame in all three cameras.
  for(const view of ['top','chase','cockpit']){
-   const markers=await page.evaluate(view=>{const s=flightLab.scene;s.setParams({...flightLab.params,view});for(let i=0;i<100;i++)s.step(.02);const p=s.telemetry,targets=flightLab.combat.targets;targets.forEach((a,i)=>{a.x=p.x+Math.sin(i*Math.PI/2)*2000;a.y=p.y-Math.cos(i*Math.PI/2)*2000;a.z=p.z});const bytes=s.render();document.querySelector('#world').getContext('2d').putImageData(new ImageData(bytes,s.width,s.height),0,0);let pixels=0;for(let i=0;i<bytes.length;i+=4)if((bytes[i]===255&&bytes[i+1]===103&&bytes[i+2]===72)||(bytes[i]===190&&bytes[i+1]===162&&bytes[i+2]===235)||(bytes[i]===255&&bytes[i+1]===207&&bytes[i+2]===95))pixels++;return{markers:s.combatIndicators,pixels}},view);
+   const markers=await page.evaluate(view=>{const s=flightLab.scene;s.setParams({...flightLab.params,view});for(let i=0;i<100;i++)s.step(.02);const p=s.telemetry,targets=Array.from({length:4},(_,i)=>({...flightLab.combat.targets[0],hostile:true,ground:false,model:'fighter',id:i}));s.setCombat(targets,[]);targets.forEach((a,i)=>{a.masked=false;a.x=p.x+Math.sin(i*Math.PI/2)*2000;a.y=p.y-Math.cos(i*Math.PI/2)*2000;a.z=p.z});const bytes=s.render();document.querySelector('#world').getContext('2d').putImageData(new ImageData(bytes,s.width,s.height),0,0);let pixels=0;for(let i=0;i<bytes.length;i+=4)if((bytes[i]===255&&bytes[i+1]===103&&bytes[i+2]===72)||(bytes[i]===190&&bytes[i+1]===162&&bytes[i+2]===235)||(bytes[i]===255&&bytes[i+1]===207&&bytes[i+2]===95))pixels++;return{markers:s.combatIndicators,pixels}},view);
    assert.ok(markers.markers>=2&&markers.pixels>=12,JSON.stringify({view,...markers}));
    await page.screenshot({path:out+`/offscreen-${view}.png`});
  }
  await page.evaluate(()=>flightLab.scene.setParams({...flightLab.params,view:'top'}));
  checks.push('Actual final-frame offscreen direction icons appear in top, chase and cockpit cameras');
  // Let spawn protection expire, then prove result and restart UI are connected.
- await page.evaluate(()=>{const c=flightLab.combat,p=flightLab.scene.telemetry;while(c.state.selecting)c.chooseUpgrade(c.state.choices[0].id);c.targets.forEach(a=>Object.assign(a,{x:p.x+Math.cos(p.yaw)*800,y:p.y+Math.sin(p.yaw)*800,speed:0,shot:999,sam:999}));for(let i=0;i<65;i++)c.step(.05);c.damage(9999)});await page.clock.runFor(500);assert.ok(await page.locator('#result-screen').isVisible());assert.match(await page.locator('#final-score').textContent(),/^\d{6}$/);
+ await page.evaluate(()=>{const c=flightLab.combat,p=flightLab.scene.telemetry;while(c.state.selecting)c.chooseUpgrade(c.state.choices[0].id);c.targets.forEach(a=>Object.assign(a,{x:p.x+Math.cos(p.yaw)*800,y:p.y+Math.sin(p.yaw)*800,speed:0,shot:999,sam:999}));for(let i=0;i<110;i++)c.step(.05);c.damage(9999)});await page.clock.runFor(500);assert.ok(await page.locator('#result-screen').isVisible());assert.match(await page.locator('#final-score').textContent(),/^\d{6}$/);
  await page.locator('#restart').click();await page.clock.runFor(50);assert.equal(await page.evaluate(()=>flightLab.combat.state.score),0);assert.equal(await page.evaluate(()=>flightLab.combat.state.hp),100);assert.equal(await page.evaluate(()=>flightLab.combat.state.level),1);assert.equal(await page.locator('#pixel-hud').getAttribute('data-hp'),'100');
- checks.push('Automatic cannon kills without input, five-field borderless bitmap HUD, death and restart');
+ checks.push('Automatic cannon kills without input, extended borderless bitmap HUD, death and restart');
  // Freeze RAF while capturing art; incomplete display-only actors must not enter simulation.
  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+100));
  // Arrange a still-life from the live unit definitions to inspect new art in the actual renderer.
@@ -123,7 +123,7 @@ let browser;
  await page.locator('[data-view=top]').click();await page.locator('#layer').fill('4');assert.match(await page.locator('#layer-out').textContent(),/第 5 层/);
  const vox=await page.request.get(base+'models/fighterjet.vox');assert.equal(vox.status(),200);assert.equal((await vox.body()).subarray(0,4).toString(),'VOX ');
  for(const file of ['assets/fighter-slices.png','assets/fighter-reconstructed-four-views.png','models/fighter-slices.json'])assert.equal((await page.request.get(base+file)).status(),200);
- assert.equal(await page.locator('[data-unit]').count(),29);await page.locator('#unit-gallery').screenshot({path:out+'/unit-models.png'});await page.locator('[data-unit-view=top]').click();await page.locator('#unit-gallery').screenshot({path:out+'/unit-models-top.png'});await page.locator('[data-unit-view=side]').click();await page.locator('#unit-gallery').screenshot({path:out+'/unit-models-side.png'});
+ assert.equal(await page.locator('[data-unit]').count(),30);await page.locator('#unit-gallery').screenshot({path:out+'/unit-models.png'});await page.locator('[data-unit-view=top]').click();await page.locator('#unit-gallery').screenshot({path:out+'/unit-models-top.png'});await page.locator('[data-unit-view=side]').click();await page.locator('#unit-gallery').screenshot({path:out+'/unit-models-side.png'});
  for(const id of ['fighter','fast','tank','striker','hunter','ally','missile','drone','base','base2','base3','base4','base5','jammer','support','warship','gunboat','carrier','awacs','bomber','ew']){const vox=await page.request.get(base+`models/${id}.vox`);assert.equal(vox.status(),200);assert.equal((await vox.body()).subarray(0,4).toString(),'VOX ');const data=await (await page.request.get(base+`models/${id}.json`)).json();assert.ok(data.voxels.length>100)}
  for(const file of ['README.md','制作说明.md','肉鸽玩法说明.md'])assert.equal((await page.request.get(base+encodeURI(file))).status(),200);
  checks.push('Interactive model inspector, MagicaVoxel and PNG/JSON assets');

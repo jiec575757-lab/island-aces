@@ -1,12 +1,13 @@
-import { missionText, partNames, radarVisible, wingModes, missions } from './sortie.js'
-import { preview } from './upgrade-preview.js'
-import { createScene, DEFAULT_PARAMS } from './scene.js?v=2.3.0'
+import { partNames, radarVisible, wingModes } from './sortie.js'
+import { difficulties } from './siege.js'
+import { preview, drawContact } from './upgrade-preview.js'
+import { createScene, DEFAULT_PARAMS } from './scene.js?v=2.4.0'
 import { createFlameLayer } from './flame-layer.js'
-import { createCombat } from './combat.js?v=2.3.0'
-import { upgradeById } from './upgrades.js?v=2.3.0'
-import { createPixelHud } from './pixel-hud.js?v=2.3.0'
+import { createCombat } from './combat.js?v=2.4.0'
+import { upgradeById } from './upgrades.js?v=2.4.0'
+import { createPixelHud } from './pixel-hud.js?v=2.4.0'
 import { createMobileControls } from './mobile-controls.js?v=1.6.3'
-import { createFlightAudio } from './flight-audio.js?v=2.3.0'
+import { createFlightAudio } from './flight-audio.js?v=2.4.0'
 import { createWeather } from './weather.js?v=1.6.3'
 import { createFlightStick } from './flight-stick.js?v=1.6.3'
 import { createFlightLifecycle } from './flight-lifecycle.js'
@@ -53,7 +54,7 @@ $('privacy-open').addEventListener('click',openPrivacy)
 $('privacy-close').addEventListener('click',()=>{policyOpen=false;$('privacy-screen').hidden=true;last=performance.now();if(!policyWasPaused&&!lifecycle.blocked)audio.unlock();root.focus({preventScroll:true})})
 combat = createCombat(scene, (event, data) => {
   if(event==='incoming'){audio.play('incoming');return}
-  if(event==='mission-end'){audio.play(data.result==='won'?'recover':'jam');return}
+  if(event==='spawn'){queueContact(data);return}
   if (event === 'shot') { audio.play('shot'); return }
   if (event === 'hit') { audio.play(data.shielded?'shield':'hit'); $('damage-flash').classList.add('active'); setTimeout(() => $('damage-flash').classList.remove('active'), 90); return }
   if (event === 'kill') { showMessage(`${data.name} 击破 / +${data.xp} XP`, 800);playAt('kill',data.source,data.heavy?1.35:1);return }
@@ -63,20 +64,22 @@ combat = createCombat(scene, (event, data) => {
   if(event==='sound'){playAt(data.cue,data.source,data.level);return}
   if(event==='interference'){audio.play(data.active?'jam':'recover');showMessage(data.active?'进入电磁干扰区':'电磁干扰解除',1700);return}
   if (event === 'chosen') { showMessage(`${upgradeById[data.id].name} · Lv.${data.rank}`, 1400); return }
-  if(event==='enemy-unlock'){showMessage(`新威胁 / ${data.name} · Lv.${data.level}`,1800);return}
   if (event === 'ability' || event === 'support') { audio.play(data.cue||(event==='support'?'support':'flare'));showMessage(data.text, 1500); return }
-  if (event === 'wave') { showMessage(combat.state.mission?.title || (data.wave === 1 ? '敌机接近 / 自动开火' : `第 ${data.wave} 波敌机接近`), 1800); return }
-  if (event === 'clear') { showMessage('下一波即将抵达', 1800); return }
+  if(event==='wave')return
   if (event === 'over') {
+    const panel=$('result-screen')
+    panel.querySelector('h1').textContent=data.won?'总基地已摧毁 · 胜利':'本次出击结束'
+    panel.querySelector('small').textContent=data.won?'VICTORY':'SORTIE COMPLETE'
+    if(data.won)audio.play('upgrade')
     $('final-score').textContent = String(data.score).padStart(6, '0')
-    $('final-detail').textContent = `击破 ${data.kills} 个目标 · 等级 ${data.level} · 第 ${data.wave} 波 · 完成任务 ${data.missionsWon||0} · 最高纪录 ${data.best}`
+    $('final-detail').textContent = `击破 ${data.kills} 个目标 · 等级 ${data.level} · 第 ${data.wave} 波 · ${data.difficulty} · 最高纪录 ${data.best}`
     $('result-screen').hidden = false
     updateReviveButton()
   }
 })
 function updateReviveButton(){
   const button=$('ad-revive'),s=combat.state
-  button.hidden=s.revived||!rewardedAds.available
+  button.hidden=s.won||s.revived||!rewardedAds.available
   button.disabled=adBusy
   $('restart').disabled=adBusy;$('free-flight').disabled=adBusy
   button.textContent=adBusy?'广告加载或播放中…':'看广告复活 · 50 生命'
@@ -88,7 +91,7 @@ function resumeRewardedFlight(){
   resumeAfterReward=false;setPaused(false)
 }
 async function watchAdToRevive(){
-  if(adBusy||!combat.state.over||combat.state.revived)return
+  if(adBusy||!combat.state.over||combat.state.won||combat.state.revived)return
   const run=combat.runId
   adBusy=true;clearInputs();mobile?.reset();updateReviveButton();audio.suspend()
   let status='failed'
@@ -120,14 +123,39 @@ function renderUpgrade(){
 function selectUpgrade(id){if(combat.chooseUpgrade(id)){clearInputs();renderUpgrade();updateCombatHud();last=performance.now();if(!combat.state.selecting)root.focus({preventScroll:true})}}
 function refreshUpgrades(){if(combat.refreshUpgrades()&&!$('upgrade-refresh').disabled)$('upgrade-refresh').focus({preventScroll:true})}
 $('upgrade-refresh').addEventListener('click',refreshUpgrades)
-const warning=$('incoming'),mission=$('objective'),statusLine=$('damage-state')
+const warning=$('incoming'),statusLine=$('damage-state')
+const contacts=[]
+let activeContact=null
+function queueContact(data){
+  const last=contacts.at(-1)||activeContact
+  if(last&&last.type===data.type){last.count++;return}
+  contacts.push({...data,count:1})
+}
+function renderContact(s){
+  const box=$('contact')
+  if(!activeContact||s.elapsed>=activeContact.until){
+    activeContact=contacts.shift()
+    box.hidden=!activeContact
+    if(!activeContact)return
+    activeContact.until=s.elapsed+3.2
+    const {type,name,detail}=activeContact
+    drawContact($('contact-model'),type,name)
+    $('contact-tag').textContent=type==='hq'?'首要目标':'敌方增援'
+    $('contact-trait').textContent=detail
+  }
+  const {count,name}=activeContact
+  const label=name+(count>1?' ×'+count:'')
+  if($('contact-name').textContent!==label)$('contact-name').textContent=label
+}
 function renderSortie(s){
   const p=scene.telemetry
   $('sortie').hidden=s.over||s.selecting
-  const text=missionText(s)
+  renderContact(s)
+  const mark=combat.targets.find(a=>a.type==='hq'&&!a.dead)
+  const distance=mark?Math.round(Math.hypot(mark.x-p.x,mark.y-p.y)):0
+  const text='总基地 '+Math.ceil(s.baseHp)+'/'+s.baseMax+' · '+distance+'m　'+s.wave+' 波 · 增援 '+Math.ceil(s.countdown)+'s'
   if($('orders').textContent!==text)$('orders').textContent=text
-  mission.classList.toggle('special',!!s.mission)
-  const mark=combat.targets.find(a=>a.priority&&!a.dead)
+  $('base-bar').style.width=100*s.baseHp/s.baseMax+'%'
   $('waypoint').hidden=!mark
   if(mark)$('waypoint').style.transform='rotate('+(Math.atan2(mark.x-p.x,p.y-mark.y)-p.yaw)+'rad)'
   warning.hidden=!s.threat
@@ -140,20 +168,13 @@ function renderSortie(s){
     $('edge-alert').style.top=(50-43*Math.cos(bearing))+'%'
     $('edge-alert').style.transform='translate(-50%,-50%) rotate('+bearing+'rad)'
   }
-  const sensor=$('sensor-state')
-  sensor.textContent=s.threat?'':s.alert||''
-  sensor.classList.toggle('lock',!!s.locked)
-  const heat=$('gun-heat')
-  heat.classList.toggle('hot',s.hot)
-  heat.querySelector('b').style.width=s.heat+'%'
-  heat.querySelector('em').textContent=s.hot?'过热':Math.floor(s.heat)+'%'
-  $('wing-mode').hidden=!s.stats.wingCount||s.mission?.id==='ace'
+  $('wing-mode').hidden=!s.stats.wingCount
   $('wing-mode').textContent='僚机 · '+wingModes[s.wingMode]+(touchScreen?'':' [V]')
   const issues=Object.entries(s.parts).map(([key,t])=>partNames[key]+' '+Math.ceil(t)+'s')
   if(s.blackout)issues.push('信号丢失')
   else if(s.ew)issues.push('雷达干扰')
-  if(s.boostSupply>0)issues.push('加速 '+Math.ceil(s.boostSupply)+'s')
-  if(mark?.service)issues.push((mark.type==='tanker'?'加油机 ':'救援机 ')+Math.ceil(Math.hypot(mark.x-p.x,mark.y-p.y))+'m')
+  const service=combat.targets.find(a=>a.service&&!a.dead)
+  if(service)issues.push((service.type==='tanker'?'加油机 +30 HP ':'救援机 ')+Math.ceil(Math.hypot(service.x-p.x,service.y-p.y))+'m')
   if(s.relay)issues.push('敌方预警')
   const info=issues.join('  /  ')
   if(statusLine.textContent!==info)statusLine.textContent=info
@@ -323,20 +344,23 @@ function toggleView() {
   scene.setParams(params); setViewLabel(); revealHint()
 }
 setViewLabel()
-for(const m of missions)$('drill').add(new Option(m.title,m.id))
-$('launch-drill').addEventListener('click',()=>{
-  if(combat.state.active||adBusy)return
-  settings.hidden=true;setPaused(false);setCombat(true,$('drill').value)
-  root.focus({preventScroll:true})
-})
+const difficulty=$('difficulty')
+try{const saved=localStorage.getItem('aces-strength');if(difficulties[saved])difficulty.value=saved}catch{}
+function showDifficulty(){
+  const d=difficulties[difficulty.value]
+  $('difficulty-info').textContent='总基地 '+d.hp+' HP · 开局 '+d.initial+' 架 · 每 '+d.interval+' 秒增援，机舰上限 '+d.cap+' · 受伤倍率 '+Math.round(d.damage*100)+'%'
+}
+showDifficulty()
+difficulty.addEventListener('change',()=>{showDifficulty();try{localStorage.setItem('aces-strength',difficulty.value)}catch{}})
 $('wing-mode').addEventListener('click',()=>{combat.cycleWing();root.focus({preventScroll:true})})
-function setCombat(value,drill) {
+function setCombat(value) {
   if(adBusy)return
   resumeAfterReward=false
   clearInputs();$('upgrade-screen').hidden=true
   if (value && !combat.state.active) {
     params.view='chase';scene.setParams(params);setViewLabel()
-    combat.start(drill); combatHud.hidden = false; $('radar-wrap').hidden = false;root.classList.add('in-combat')
+    clearTimeout(showMessage.timer);$('message').classList.remove('visible')
+    contacts.length=0;activeContact=null;combat.start(difficulty.value); combatHud.hidden = false; $('radar-wrap').hidden = false;root.classList.add('in-combat')
     rewardedAds.prepare()
     $('mode-label').textContent = '海岛飞行队 / 空战'; $('combat-toggle').innerHTML = '退出空战 <span>C</span>'
     $('passive-panel').hidden=false;updateCombatHud()

@@ -8,7 +8,7 @@
 // Two views share one camera: the overhead sprite-stack view, and a chase view from behind
 // the jet. The camera slides between them, so the switch is a single continuous move.
 import { fittedSlices, smokePoints } from './hardpoints.js'
-import { UNIT_MODELS, UNIT_STYLES } from './unit-models.js?v=2.3.0'
+import { UNIT_MODELS, UNIT_STYLES } from './unit-models.js?v=2.4.0'
 import { buildVoxelMesh } from './voxel-mesh.js'
 import { drawVoxelMesh } from './voxel-renderer.js'
 const combatMeshes=Object.fromEntries(Object.entries(UNIT_MODELS).map(([id,voxels])=>[id,buildVoxelMesh(voxels)]))
@@ -383,6 +383,29 @@ export function createScene(initial) {
   const nz = new Uint8Array(256 * 256)
   let spawnX = N / 2
   let spawnY = N / 2
+  // Stamp only the current combat bases. Free flight restores the untouched island.
+  let landCopy=null,fields=[]
+  function prepareField(a){
+    if(!landCopy)landCopy=[heightMap.slice(),matMap.slice()]
+    fields.push(a)
+    const main=a.type==='hq',length=main?115:a.type==='base5'?92:a.type==='base3'?74:a.hitRadius+6
+    const width=main?80:a.hitRadius+9,sn=Math.sin(a.yaw),cs=Math.cos(a.yaw)
+    const radius=Math.ceil(Math.hypot(width,length)+23)
+    for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++){
+      const u=Math.abs(x*cs+y*sn)-width,v=Math.abs(x*sn-y*cs)-length
+      const edge=Math.max(u,v,(u+v+7)*.72)
+      const k=((((a.y+y)|0)&NM)<<NSHIFT)|(((a.x+x)|0)&NM)
+      const n=edge+Math.sin(x*.14+y*.09)*2+Math.cos(y*.35)*1.5
+      if(n>16)continue
+      const f=clamp((n-3)/13,0,1)
+      heightMap[k]=Math.round(4*(1-f)+heightMap[k]*f)
+      if(n<11)matMap[k]=n>7?5:hash8(k)<30?7:6
+    }
+  }
+  function clearFields(){
+    if(landCopy){heightMap.set(landCopy[0]);matMap.set(landCopy[1])}
+    landCopy=null;fields=[]
+  }
   function buildWorld() {
     const rnd = mulberry32((p.seed | 0) * 7919 + 13)
     for (let i = 0; i < nz.length; i++) nz[i] = (rnd() * 256) | 0
@@ -517,6 +540,8 @@ export function createScene(initial) {
         }
       }
     }
+    const sites=fields;fields=[];landCopy=null
+    for(const a of sites)prepareField(a)
   }
   // ── state
   let W = 0
@@ -660,7 +685,8 @@ export function createScene(initial) {
       // Each view is a camera pose; the frame shows a blend of the three.
       // chase: behind the jet (under boost it closes in a little, which widens the view)
       const dist = clamp(p.chaseDistance, 1, 8) * JET_L * sc * (1 - 0.16 * boost)
-      const zoom = Math.max(1, (clamp(p.chaseSize, 0.05, 0.6) * W) / (JET_W * sc))
+      const zoomIn = combatFlight?.approach==null ? 1 : .68+.32*clamp((combatFlight.approach-2)/2,0,1)
+      const zoom = zoomIn*Math.max(1, (clamp(p.chaseSize, 0.05, 0.6) * W) / (JET_W * sc))
       // cockpit: at the pilot's eyes, looking at a point ahead of the nose
       const focalIn = W * 0.6 * (1 - 0.1 * boost)
       const ahead = COCKPIT_LOOK * vK
@@ -676,6 +702,11 @@ export function createScene(initial) {
       // camFix lifts or lowers it to stay clear of the hills and out of the cloud layer.
       const angle = (45 * top + clamp(p.chaseAngle, 2, 40) * vC) * (Math.PI / 180)
       vLean = Math.tan(angle) - 0.5 * climbTilt * vC
+      // Keep the first runway in view as the player crosses the island.
+      if(combatFlight?.approach!=null){
+        const t=combatFlight.approach,blend=clamp((3.7-t)/1.4,0,1)
+        vLean+=Math.max(0,Math.min(1.4,lead.z/Math.max(90,285-t*p.speed)+.20)-vLean)*blend*vC
+      }
       const free = 1 - vK
       vTan = Math.max(vLean + camFix * vQ * free, (camFloor - cam.alt) * vQ * free, (2 - cam.alt) * vQ)
       // where the jet (or, in the cockpit, the horizon) sits in the frame; a climb drops the horizon
@@ -845,6 +876,7 @@ export function createScene(initial) {
       worldDirty -= dt
       if (worldDirty <= 0) {
         buildWorld()
+        if(combatFlight)reseat=false
         if (reseat) {
           const dx = spawnX - jets[0].x
           const dy = spawnY - jets[0].y
@@ -892,7 +924,7 @@ export function createScene(initial) {
     const steering = p.followPointer && pointerOn && pointerIdle < 5
     if (!introDone) {
       want = 0
-    } else if (keyMode || (combatFlight && Math.abs(keyTurn) > .02)) {
+    } else if (keyMode || (combatFlight && (Math.abs(keyTurn) > .02 || (combatFlight.approach!=null&&!steering)))) {
       want = keyTurn * maxRate
       altGoal += keyClimb * stick * climbMax * dt
       flown = true
@@ -2014,6 +2046,18 @@ export function createScene(initial) {
         if (zbuf[at] >= depth - 2) fb[at] = color
       }
     }
+    // During the takeoff roll the twin exhausts brighten as engine speed builds.
+    for(const a of combatActors){
+      if(!a.takeoff||a.takeoff.time<=0||a.dead||a.type==='heli')continue
+      const ax=axes(a),sc=jetSize()*(a.scale||1)
+      const len=Math.min(12,Math.ceil(a.takeoff.time*5))
+      const rear=['fighter','striker','tank','fast','hunter'].includes(a.type)?18:12
+      for(const side of [-1,1])for(let i=0;i<len;i++){
+        const x=side*3.6*sc,y=-(rear+i)*sc
+        if(project(a.x+ax.rx*x+ax.fx*y,a.y+ax.ry*x+ax.fy*y,a.z+ax.fz*y))
+          dot(prX,prY,prV-.5,i<3?pack(255,250,189):i<6?pack(255,164,54):pack(239,87,33),i<4?1:0)
+      }
+    }
     for (const e of combatEffects) {
       if(e.kind==='laser'||e.kind==='laser-warn'){
         const dx=e.end.x-e.x,dy=e.end.y-e.y,dz=e.end.z-e.z
@@ -2233,6 +2277,7 @@ export function createScene(initial) {
     return bytes
   }
   return {
+    prepareField,clearFields,
     setCombat(actors, effects) { combatActors = actors; combatEffects = effects },
     setCombatFlight:applyFlight,
     setWeather(value) { weatherCover=value?.clouds||0 },

@@ -206,7 +206,69 @@ const extraModels={
     for(let i=0;i<5;i++)b(-12+i*2,-12+i*2,20+i*2,25-i*4,25-i*4,2,i%2?C:white)
   })
 }
+// Airfield apron, two striped runways and paired blast shelters.
+function strip(b,x,front,back,z){
+  b(x-9,front,z,19,back-front+1,1,D)
+  for(const side of [-1,1]){
+    b(x+side*8,front,z,1,back-front+1,1,L)
+    for(let y=front+2;y<back;y+=6)b(x+side*9,y,z+1,1,2,1,C)
+  }
+  for(let y=front+10;y<back-3;y+=8)b(x,y,z,1,4,1,white)
+  for(let i=-6;i<=6;i+=2)b(x+i,front+2,z,1,5,1,white)
+  for(let i=0;i<5;i++)for(const side of [-1,1])b(x+side*i,front+9+i,z,1,1,1,Y)
+}
+function beacon(b,x,y,z,color){
+  b(x-1,y-1,z,3,3,3,D);b(x-1,y-1,z+3,3,3,1,color);b(x,y,z+4,1,1,1,white)
+}
+function commandField(b){
+  for(let y=-56;y<=56;y++){
+    const r=37-Math.max(0,Math.abs(y)-49)
+    b(-r,y,0,2*r+1,1,3,y%12===0?D:G)
+    b(1-r,y,3,2*r-1,1,1,y%8===0?G:L)
+  }
+  for(const s of [-1,1]){
+    const x=s*19
+    strip(b,x,-52,30,4)
+    hangar(b,x,41,4)
+    for(let i=-8;i<=8;i+=4)b(x+i,35,20,1,13,1,G)
+    for(const k of [-1,1])beacon(b,x+k*10,30,4,Y)
+    for(const y of [-42,-14,12,35])beacon(b,33*s,y,4,O)
+    for(let y=-29;y<=19;y+=8){
+      b(32*s-2,y,4,5,6,4,D);b(32*s-2,y,8,5,6,1,G)
+      for(const dy of [1,3])b(32*s-1,y+dy,9,3,1,1,L)
+    }
+  }
+  for(const y of [-38,32]){
+    b(-7,y-7,4,15,15,4,D);turret(b,0,y,8)
+    for(const x of [-6,6])b(x,y,8,1,7,1,Y)
+  }
+  b(-8,-19,4,17,36,6,D);b(-7,-18,10,15,34,3,L)
+  b(-5,-12,13,11,22,13,G)
+  for(let z=15;z<=24;z+=4)for(let x=-4;x<=4;x+=2)b(x,-13,z,1,1,2,K)
+  b(-7,-9,25,15,18,3,D);b(-6,-8,28,13,16,4,C);b(-8,-10,32,17,20,2,L)
+  for(let x=-6;x<=6;x+=3)b(x,-9,28,1,18,4,D)
+  b(-1,-1,34,3,3,10,D);b(-7,-1,42,15,3,4,G);b(-6,-2,43,13,1,2,C)
+  b(4,3,34,1,1,16,white);b(4,3,49,7,1,4,O);b(5,3,50,2,1,2,Y)
+  for(const x of [-4,4])beacon(b,x,17,11,O)
+  // Wrap the glass bridge and add access ladders on the two exposed walls.
+  for(const side of [-1,1]){
+    for(let y=-8;y<=7;y++){
+      b(side*6,y,28,1,1,4,y%4===0?D:C)
+      b(side*7,y,26,1,1,1,y%3===0?Y:G)
+      if(y%4===0)for(const z of [15,20])b(side*5,y,z,1,3,2,K)
+    }
+    for(const z of [13,18,23])b(side*5,-11,z,1,20,1,L)
+    for(let row=0;row<5;row++)b(side*19-9,50,5+row*2,19,1,1,G)
+    for(const off of [-8,8])b(side*19+off,50,5,1,1,11,O)
+    for(let y=33;y<=47;y+=4)b(side*30,y,6,1,2,3,K)
+    b(side*19-4,51,8,9,1,1,Y)
+  }
+  for(let z=13;z<25;z+=2)b(-1,10,z,3,1,1,Y)
+  for(const x of [-5,-2,1,4])b(x,8,28,2,1,4,C)
+
+}
 export const UNIT_MODELS={
+  hq:volume(commandField),
   ...extraModels,
   awacs:specialAircraft('awacs'),bomber:specialAircraft('bomber'),ew:specialAircraft('ew'),
   fighter:fighter('fighter'),striker:fighter('striker'),fast:fighter('fast'),tank:fighter('tank'),hunter:fighter('hunter'),ally:fighter('ally'),
@@ -369,7 +431,70 @@ export const UNIT_MODELS={
   }),
 }
 
+
+// Use the exposed surface of each solid to attach small fittings without floating voxels.
+function finishUnit(id,voxels){
+  return volume(b=>{
+    const tops=new Map()
+    for(const [x,y,z,c] of voxels){
+      b(x,y,z,1,1,1,c)
+      const k=x+','+y
+      if(!tops.has(k)||tops.get(k)<z)tops.set(k,z)
+    }
+    const paint=(x,y,c,h=1)=>{
+      const z=tops.get(x+','+y)
+      if(z!=null)b(x,y,z+1,1,1,h,c)
+    }
+    if(['base3','base5'].includes(id)){
+      const front=id==='base3'?-58:-73,back=id==='base3'?-2:-23
+      b(-11,front,0,23,back-front+1,6,G);strip(b,0,front,back,6)
+    }
+    if(id.startsWith('base')||id==='jammer'||id==='support'){
+      const r=id==='support'?7:id==='base'?12:18
+      for(const s of [-1,1]){
+        for(let i=0;i<5;i++)paint(s*(r-i),-r,i%2?K:Y)
+        for(let y=2;y<=10;y+=3)paint(s*(r-1),y,id==='support'?C:O,2)
+      }
+    }else if(['gunboat','warship','carrier','sub'].includes(id)){
+      const span={gunboat:8,warship:12,carrier:19,sub:5}[id]
+      for(const s of [-1,1])for(let i=-18;i<=18;i+=4){
+        paint(s*span,i,i%3===0?Y:L,2);paint(s*span,i+1,D)
+      }
+      if(id==='carrier')for(let x=-11;x<=1;x+=2)for(let y=-48;y<-43;y++)paint(x,y,white)
+      if(id==='sub')for(const y of [6,16])for(let x=-2;x<=2;x++)paint(x,y,L)
+    }else if(['heli','rescue'].includes(id)){
+      for(const s of [-1,1]){
+        b(s*20-1,-2,10,3,2,1,Y);b(-1,s*20-1,10,2,3,1,Y)
+        b(s*5,-9,1,1,4,2,C);b(s*5,-4,1,1,3,2,K)
+      }
+    }else if(id==='drop'){
+      for(const x of [-4,4])b(x,-7,-2,2,1,4,L)
+    }else if(id==='missile'){
+      for(const x of [-2,2])for(let y=-1;y<=7;y+=2)paint(x,y,y===3?Y:L)
+    }else{
+      const wide=['cargo','tanker','command','awacs','bomber','ew'].includes(id)
+      for(const s of [-1,1]){
+        const outer=wide?23:id==='stealth'?21:id==='fast'?10:13
+        for(let x=outer-3;x<=outer;x++){
+          const panel=[...tops.keys()].filter(k=>k.startsWith(s*x+',')).map(k=>Number(k.split(',')[1]))
+          const y=Math.min(...panel)
+          if(!Number.isFinite(y))continue
+          paint(s*x,y+1,G);paint(s*x,y+2,x===outer?(s>0?C:O):L)
+          if(x===outer)paint(s*x,y+3,white)
+        }
+        for(let y=3;y<=10;y+=2)paint(s*(wide?8:4),y,y===9?L:D)
+        if(wide){
+          for(let y=-10;y<13;y+=4)paint(s*3,y,K)
+          for(let x=12;x<=17;x++)paint(s*x,3,Y)
+        }
+        if(id==='drone')b(7*s-1,9,1,2,2,1,Y)
+      }
+    }
+  })
+}
+for(const id in UNIT_MODELS)if(id!=='hq')UNIT_MODELS[id]=finishUnit(id,UNIT_MODELS[id])
 export const UNIT_STYLES={
+  hq:{scale:1.9},
   tanker:{airframe:true},cargo:{airframe:true},command:{airframe:true},heli:{airframe:true},rescue:{airframe:true},stealth:{airframe:true},sub:{scale:1},drop:{scale:.68},
   awacs:{airframe:true},bomber:{airframe:true},ew:{airframe:true},
   fighter:{airframe:true},striker:{airframe:true},fast:{airframe:true},tank:{airframe:true},hunter:{airframe:true},ally:{airframe:true},

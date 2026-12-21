@@ -12,5 +12,5 @@ const fourW=W+L+12,fourH=L+H+12,four=new Uint8Array(fourW*fourH)
 function place(data,w,h,ox,oy){for(let y=0;y<h;y++)for(let x=0;x<w;x++)four[(y+oy)*fourW+ox+x]=data[y*w+x]}
 place(top,W,L,4,4);place(side,L,H,W+8,4+Math.floor((L-H)/2));place(front,W,H,4,L+8);place(back,W,H,W+8,L+8)
 await png('fighter-reconstructed-four-views.png',fourW,fourH,four,5)
-await writeFile(new URL('../models/fighter-slices.json',import.meta.url),JSON.stringify({source:'Island Aces 2.3 / Classic, adapted from UI8 Forge fighter',width:W,length:L,height:H,palette:JET_PALETTE,slices:slices.map(s=>Array.from(s))}))
+await writeFile(new URL('../models/fighter-slices.json',import.meta.url),JSON.stringify({source:'Island Aces 2.4 / Classic, adapted from UI8 Forge fighter',width:W,length:L,height:H,palette:JET_PALETTE,slices:slices.map(s=>Array.from(s))}))
 console.log('Exported sprite sheet, reconstructed four views, editable slice JSON.')

@@ -2,17 +2,19 @@ import assert from 'node:assert/strict'
 import {createCombat,ENEMIES} from '../src/combat.js'
 import {createScene,DEFAULT_PARAMS} from '../src/scene.js'
 import {UPGRADES} from '../src/upgrades.js'
-import {incoming,objective,missions,radarVisible,impactPart,clearSight} from '../src/sortie.js'
+import {incoming,radarVisible,impactPart,clearSight} from '../src/sortie.js'
 import {writeFile} from 'node:fs/promises'
 const results={}
-const fixture=(drill,autoFire=false)=>{
+const fixture=(variant,autoFire=false)=>{
   const p={x:0,y:0,z:110,yaw:0,roll:0,pitch:0,speed:0},events=[]
   let flight
   const scene={telemetry:p,setCombat(){},setCombatFlight(v){flight=v},groundAt(){return 0},isLand(x){return x<65}}
-  const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=>.001,{autoFire})
+  const c=createCombat(scene,(type,data)=>events.push({...data,type}),()=>variant==='wing'?.51:variant==='secondary'?.85:.001,{autoFire})
   const tick=(n=1)=>{for(let i=0;i<n;i++)c.step(.05)}
-  const park=()=>c.targets.filter(a=>a.hostile).forEach((a,i)=>Object.assign(a,{x:700+i*20,y:0,shot:999,rocket:999,sam:999,speed:0}))
-  c.start(drill)
+  const park=()=>c.targets.filter(a=>a.hostile).forEach((a,i)=>Object.assign(a,{takeoff:null,x:700+i*20,y:0,shot:999,rocket:999,sam:999,speed:0}))
+  const real=['easy','normal','hard'].includes(variant)
+  c.start(real?variant:'hard')
+  if(!real){c.targets.shift();c.targets.push({...c.targets[0],id:99})}
   const shot=(a,enemy=false)=>{c.effects.push({kind:'bullet',enemy,x:a.x,y:a.y,z:a.z+(a.height||0)*.4,vx:0,vy:0,vz:0,damage:999,life:2});tick()
     while(c.state.selecting)assert.ok(c.chooseUpgrade(c.state.choices[0].id))}
   return {c,scene,p,events,park,tick,shot,get flight(){return flight}}
@@ -46,60 +48,73 @@ const missile={kind:'missile',enemy:true,playerTarget:true,homing:true,x:260,y:0
   assert.ok(!radarVisible({...e,stealth:true,age:5},{}));e.dead=true;tick();assert.ok(!c.state.ew)
   results.weatherAndHeat=true
 }
-{
-  const f=fixture(),{c,tick}=f;f.park()
-  for(let i=1;i<5;i++){
-    c.targets.forEach(a=>a.dead=true)
-    for(let t=0;t<65&&c.state.wave===i;t++)tick()
-    assert.equal(c.state.wave,i+1)
-    if(i===2){const t=c.targets.find(a=>a.type==='tanker');Object.assign(t,{x:20,y:0});tick();assert.ok(c.state.boostSupply>11)}
-  }
-  assert.equal(c.state.mission.id,'escort')
-  assert.equal(objective(55).id,'escort');assert.equal(objective(6),null)
+import {difficulties,traits} from '../src/siege.js'
+results.campaign=[]
+for(const [difficulty,rule] of Object.entries(difficulties)){
+  const {c,tick,events,shot}=fixture(difficulty)
+  const [base,first,second]=c.targets
+  assert.ok(base.type==='hq'&&base.hp===rule.hp&&Math.abs(Math.hypot(base.x,base.y)-285)<.001)
+  assert.ok(first.takeoff&&second.takeoff&&first.sourceId===base.id)
+  const start={...first};tick(32)
+  assert.ok(Math.hypot(first.x-start.x,first.y-start.y)>30&&first.z===start.z)
+  assert.ok(first.speed>start.speed&&first.takeoff)
+  tick(24);assert.ok(first.z>start.z+5&&first.pitch>0)
+  tick(28);assert.ok(!first.takeoff&&first.z>start.z+30)
+  assert.equal(c.targets.length,rule.initial+1)
+  first.hp=1.5
+  c.awardXP(c.state.xpNext);assert.ok(c.chooseUpgrade('rapid'))
+  assert.ok(c.targets.includes(first)&&first.hp===1.5&&c.targets.length===rule.initial+1)
+  for(const a of c.targets.slice(1))Object.assign(a,{takeoff:null,x:1800+a.id,y:0,shot:999,sam:999,rocket:999,speed:0})
+  tick(21)
+  c.effects.push({...missile,kind:'bullet',x:0,vx:0})
+  tick();assert.equal(c.state.hp,100-10*rule.damage)
+  for(let k=0;k<600&&c.state.wave===1;k++)tick()
+  assert.equal(c.state.wave,2);tick(84)
+  assert.ok(c.targets.includes(first)&&first.hp===1.5&&first.x===1800+first.id)
+  assert.ok(c.targets.includes(base)&&c.targets.length===rule.initial+rule.batch+2,JSON.stringify([difficulty,c.state.elapsed,c.state.hp,c.targets.map(a=>[a.type,a.x,a.z,a.takeoff?.time])]))
+  const satellite=c.targets.find(a=>a.type==='base')
+  assert.ok(satellite&&Math.hypot(satellite.x-base.x,satellite.y-base.y)<400)
+  assert.ok(events.filter(e=>e.type==='spawn').every(e=>e.detail&&e.name))
+  assert.equal(events.filter(e=>e.type==='spawn').length,c.targets.length)
+  shot(satellite);assert.ok(!c.state.over&&c.targets.includes(first))
+  shot(base);assert.ok(c.state.over&&c.state.won&&!c.state.selecting&&c.targets.includes(first))
+  assert.ok(!c.revive(c.runId))
+  assert.equal(events.filter(e=>e.type==='over').length,1)
+  c.start(difficulty);assert.ok(!c.state.won&&c.state.wave===1)
+  results.campaign.push(difficulty)
 }
-results.missions=[]
-for(const m of missions){
-  const f=fixture(m.id),{c,p,tick,shot,events}=f
-  assert.equal(c.state.mission.id,m.id);assert.ok(c.state.drill)
-  if(m.id==='ace'){tick();assert.equal(c.state.enemies,1);assert.equal(c.targets.length,1)}
-  if(m.id==='battle')assert.equal(c.targets.filter(a=>a.squad).length,6)
-  if(m.id==='evac')assert.ok(c.state.parts.engine)
-  if(m.id==='supply'||m.id==='evac'){
-    const a=c.targets.find(a=>a.priority)
-    p.x=a.x;p.y=a.y;tick()
-  }else if(['escort','fleet','hold'].includes(m.id)){
-    f.park()
-    for(let i=0;i<730&&!c.state.intermission;i++)tick()
-  }else{
-    for(const a of c.targets.filter(a=>a.priority||m.id==='battle'&&a.hostile))shot(a)
+{
+  const {c,tick}=fixture('easy')
+  for(let k=0;k<1150&&c.state.wave<3;k++){
+    for(const a of c.targets)if(a.hostile){a.shot=100;a.sam=100;if(!a.ground&&!a.takeoff){a.x=1650;a.speed=0}}
     tick()
   }
-  assert.equal(c.state.missionsWon,1,m.id+' '+JSON.stringify(c.state.mission))
-  assert.ok(c.state.score>=500);assert.equal(events.filter(e=>e.type==='mission-end').length,1)
-  tick(62);assert.ok(!c.state.mission&&!c.state.intermission)
-  results.missions.push(m.id)
-}
-for(const id of ['fleet','escort','supply','intercept']){
-  const f=fixture(id),{c,tick,shot}=f
-  if(id==='supply'){
-    const drop=c.targets.find(a=>a.type==='drop')
-    Object.assign(c.targets.find(a=>a.racer),{x:drop.x,y:drop.y});tick()
-  }else if(id==='intercept'){
-    for(let k=0;k<2;k++){
-      c.targets.filter(a=>a.priority).forEach(a=>Object.assign(a,{x:0,y:-210,yaw:Math.PI,speed:0,rocket:0}))
-      tick()
-    }
-  }else shot(c.targets.find(a=>a.protected),true)
-  assert.match(c.state.intermission,/未完成/,id)
+  assert.equal(c.state.wave,3)
+  const t=c.targets.find(a=>a.type==='tanker')
+  c.damage(42);Object.assign(t,{x:10,y:0});tick()
+  assert.equal(c.state.hp,88);assert.equal(t.dead,true);assert.equal(c.state.boostSupply,undefined)
+  assert.ok(c.targets.every(a=>!a.hostile||traits[a.type]))
+  results.tanker=true
 }
 {
-  const f=fixture('escort'),{c,tick}=f;f.park();tick()
+  const {c,tick,park}=fixture('wing');park()
+  c.awardXP(40);assert.ok(c.chooseUpgrade('wingman'));tick()
   c.cycleWing();c.effects.push({...missile,x:100});tick(2)
   assert.ok(!c.effects.some(e=>e.enemy&&e.kind==='missile'))
   c.targets.find(a=>a.hostile).x=400;c.cycleWing();assert.equal(c.state.wingMode,2);tick(25)
   assert.ok(c.targets.find(a=>a.type==='ally').x>120)
   c.cycleWing();assert.equal(c.state.wingMode,0)
   results.wingModes=true
+}
+{
+  const {c,tick,park}=fixture('secondary');park()
+  c.awardXP(40);assert.ok(c.chooseUpgrade('secondary'))
+  Object.assign(c.targets[0],{x:0,y:-210})
+  tick(21)
+  const shots=c.effects.filter(e=>!e.enemy&&e.kind==='bullet')
+  assert.equal(shots.length,2);assert.ok(shots[0].x*shots[1].x<0)
+  assert.ok(Math.abs(shots[0].damage+shots[1].damage-.3)<.0001)
+  results.pairedCannons=true
 }
 {
   const f=fixture(),{tick,c}=f;f.park()
@@ -127,19 +142,6 @@ for(const id of ['fleet','escort','supply','intercept']){
   c.setFiring(true);tick(10);c.setFiring(false)
   assert.ok(c.state.ammo<60);shot(cargo);assert.equal(c.state.ammo,60);assert.equal(c.state.heat,0)
   results.subHeliCargo=true
-}
-{
-  const f=fixture(),{c,p,tick}=f
-  for(let i=1;i<=5;i++){
-    c.targets.forEach(a=>a.dead=true)
-    for(let j=0;j<65&&c.state.wave===i;j++)tick()
-  }
-  const rescue=c.targets.find(a=>a.type==='rescue')
-  assert.ok(rescue);c.damage(31,{x:0,y:100})
-  assert.ok(c.state.parts.engine)
-  Object.assign(p,{x:rescue.x,y:rescue.y});tick()
-  assert.equal(c.state.hp,94);assert.deepEqual(c.state.parts,{})
-  results.rescue=true
 }
 results.fittings={}
 for(const view of ['top','chase']){

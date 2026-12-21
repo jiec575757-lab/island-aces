@@ -34,8 +34,15 @@ assert.equal(combat.effects.filter(e=>e.kind==='missile').length,0)
 const explosions=events.filter(e=>e.type==='detonate').length;step(10);assert.equal(events.filter(e=>e.type==='detonate').length,explosions,'Each expired missile explodes once')
 combat.effects.push({kind:'missile',enemy:true,x:240,y:120,z:140,life:0,maxLife:6});step(1);assert.equal(events.filter(e=>e.type==='detonate').length,explosions,'Flare-cleared missiles do not explode')
 checks.push('Enemy and friendly missed missiles detonate once at their final position on timeout; flares remain safe')
-// Force level-ups through actual upgrade flow: both naval types must enter live encounters.
-for(let i=0;i<19;i++){combat.awardXP(combat.state.xpNext);combat.chooseUpgrade(combat.state.choices[0].id)}
+// Run the timed production schedule, clearing aircraft to free berths while preserving ships.
+for(let wave=1;wave<17;wave++){
+  for(const a of combat.targets){
+    if(!a.ground&&!a.marine)a.dead=true
+    if(a.ground||a.marine)Object.assign(a,{shot:999,sam:999,rocket:999,laserClock:999,launchClock:999})
+  }
+  for(let i=0;i<1450&&combat.state.wave===wave;i++)step(1)
+  assert.equal(combat.state.wave,wave+1)
+}
 for(const type of ['gunboat','warship','carrier']){
   const ship=combat.targets.find(a=>a.type===type);assert.ok(ship,type+' spawns')
   assert.ok(ship.x>=60&&ship.z<3,'Ships spawn only on ocean at sea level')

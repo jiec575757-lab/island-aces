@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
-const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||'C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=path.join(__dirname,'..','artifacts'),errors=[],results=[],bad=[],external=[]
 let browser
 ;(async()=>{
@@ -24,7 +24,7 @@ let browser
     const settings=await page.evaluate(()=>{const s=document.querySelector('#settings'),p=s.querySelector('.panel-body'),check=[...s.querySelectorAll('button,label,legend,select,input,output,a')];return{font:getComputedStyle(s).fontFamily,hOverflow:s.scrollWidth>s.clientWidth+1,pOverflow:p.scrollWidth>p.clientWidth+1,controls:check.length,small:check.filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0}).every(el=>parseFloat(getComputedStyle(el).fontSize)>=9)}})
     assert.match(settings.font,/Island Pixel/);assert.equal(settings.hOverflow,false);assert.equal(settings.pOverflow,false);assert.ok(settings.controls>20);assert.equal(settings.small,true)
     await page.screenshot({path:path.join(out,`pixel-font-settings-${size.width}x${size.height}.png`)})
-    await page.locator('#settings-close').click();await page.evaluate(()=>{for(let i=0;i<40;i++)flightLab.combat.step(.05);flightLab.combat.damage(99999)});await page.clock.runFor(30)
+    await page.locator('#settings-close').click();await page.evaluate(()=>{for(let i=0;i<110;i++)flightLab.combat.step(.05);flightLab.combat.damage(99999)});await page.clock.runFor(30)
     assert.equal(await page.locator('#result-screen').isVisible(),true)
     assert.match(await page.locator('#result-screen .dialog').evaluate(el=>getComputedStyle(el).fontFamily),/Island Pixel/)
     await page.screenshot({path:path.join(out,`pixel-font-result-${size.width}x${size.height}.png`)})

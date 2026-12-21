@@ -1,12 +1,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
-const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||'C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=path.join(__dirname,'..','artifacts'),errors=[],results=[]
 let browser
 async function die(page){
   const status=await page.evaluate(()=>{
     const c=flightLab.combat,p=flightLab.scene.telemetry
-    for(let i=0;i<65;i++){
-      c.targets.forEach(a=>Object.assign(a,{x:p.x+500,y:p.y+500,speed:0,shot:999,sam:999}))
+    for(let i=0;i<110;i++){
+      c.targets.forEach(a=>Object.assign(a,{takeoff:null,x:p.x+500,y:p.y+500,speed:0,shot:999,sam:999}))
       c.effects.length=0;c.step(.05)
     }
     const damaged=c.damage(99999)
@@ -37,7 +37,7 @@ async function die(page){
     })
     await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(900)
     await page.locator('#combat-toggle').click()
-    await page.evaluate(()=>flightLab.combat.awardXP(flightLab.combat.state.xpNext));await page.locator('.upgrade-card').first().click()
+    await page.evaluate(()=>flightLab.combat.awardXP(flightLab.combat.state.xpNext));await page.locator('.upgrade-card:not([data-upgrade=regen])').first().click()
     await die(page)
     assert.equal(await page.locator('#ad-revive').isVisible(),true)
     const layout=await page.locator('#result-screen .dialog').evaluate(el=>{

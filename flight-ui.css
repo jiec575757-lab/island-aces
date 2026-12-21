@@ -60,7 +60,7 @@
 .stick-ring{position:absolute;inset:26px;border:1px dashed #bce2e14d;border-radius:50%;pointer-events:none}
 .stick-knob{position:absolute;left:50%;top:50%;width:34px;height:34px;transform:translate(calc(-50% + var(--stick-x)),calc(-50% + var(--stick-y)));background:#477487cf;border:2px solid #b4d9dd;border-radius:50%;box-shadow:0 3px 0 #041a2d99,inset 0 0 0 5px #17394d73;pointer-events:none}
 .flight-stick.engaged{border-color:#f1d09e}.flight-stick.engaged .stick-knob{border-color:#ffe5b5;background:#628e99}
-.environment-note{font-size:10px;line-height:1.7;color:#8eacbd;margin:-4px 0 16px}
+#difficulty-info,.environment-note{font-size:10px;line-height:1.7;color:#8eacbd;margin:-4px 0 16px}
 .upgrade-actions{display:flex;justify-content:center;align-items:center;gap:12px;margin:0 0 15px}
 #upgrade-refresh{border-radius:0;border-color:#8dbbb9;color:#d1eee6;background:#17434d;font-size:12px;padding:7px;width:42px;height:42px;position:relative}
 #upgrade-refresh:hover,#upgrade-refresh:focus-visible{background:#2d6770;border-color:#ffe4b3}
@@ -125,20 +125,37 @@
 #flight.touch #sortie i{width:11px;height:12px}
 #flight.touch #sortie #edge-alert{width:17px;height:16px}
 
-.in-combat #training{display:none}
-#launch-drill{width:100%;margin-top:8px}
 #systems{position:absolute;top:266px;left:max(22px,env(safe-area-inset-left));width:130px;display:grid;gap:5px;font-size:11px}
 #systems>*{background:#0b2439df;padding:6px;border:1px solid #8fa8b355;text-align:center}
-#sensor-state:empty{display:none}
-#sensor-state{color:#ffdf87;order:3}
-#sensor-state.lock,#gun-heat.hot{color:#fff;background:#992e1eec}
-#gun-heat{display:flex;align-items:center;gap:5px;color:#9aedef}
-#gun-heat span{height:6px;flex:1;background:#476174}
-#gun-heat b{display:block;height:100%;background:currentColor}
-#gun-heat em{font-style:normal;min-width:27px}
 #wing-mode{color:#c6f7f6;pointer-events:auto;cursor:pointer;font-size:inherit}
 #wing-mode:hover{background:#17616f}
 #flight.touch #systems{top:48px;left:max(118px,calc(env(safe-area-inset-left) + 111px));width:94px;font-size:9px;gap:2px}
 #flight.touch #systems>*{padding:4px 3px}
 #flight.touch #wing-mode{min-height:27px}
 @media(max-height:430px){#flight:not(.touch) #systems{top:110px;left:169px}}
+
+#flight.in-combat #pixel-hud,#flight.in-combat .combat-hud{height:102px}
+#flight.in-combat .radar-wrap{top:126px}
+#flight.in-combat #systems{top:286px}
+#flight.in-combat #weather-label{left:279px;top:83px}
+#flight.in-combat:has(#wing-mode:not([hidden])) #weather-label{display:none}
+#objective{position:relative;overflow:hidden}
+#base-bar{position:absolute;bottom:0;left:0;background:#ffab55;height:3px}
+#contact{position:absolute;display:flex;align-items:center;gap:9px;right:22px;top:108px;width:276px;background:#0a2135ed;border:1px solid #8199a780;border-left:3px solid #ff9447;padding:7px 10px 7px 5px;pointer-events:none}
+#contact canvas{width:92px;height:70px;image-rendering:pixelated;background-color:#19374b;background-image:linear-gradient(#8db5b718 1px,transparent 1px),linear-gradient(90deg,#8db5b718 1px,transparent 1px);background-size:13px 13px}
+#contact>div{display:grid;gap:4px}
+#contact small{color:#ffb866;font-size:10px}
+#contact strong{font-size:15px;color:#fff}
+#contact span{font-size:11px;line-height:1.4;color:#c7e3e8}
+#passive-panel[open]~#sortie #contact{visibility:hidden}
+#flight.touch.in-combat #pixel-hud,#flight.touch.in-combat .combat-hud{height:51px}
+#flight.touch.in-combat .radar-wrap{top:64px}
+#flight.touch.in-combat #systems{top:64px}
+#flight.touch.in-combat #weather-label{left:131px;top:41px}
+#flight.touch #contact{top:72px;right:max(12px,env(safe-area-inset-right));gap:5px;width:176px;padding:4px}
+#flight.touch #contact canvas{width:58px;height:46px}
+#flight.touch #contact>div{gap:2px}
+#flight.touch #contact small{font-size:8px}
+#flight.touch #contact strong{font-size:11px}
+#flight.touch #contact span{font-size:9px}
+@media(max-width:720px){#flight:not(.touch) #contact{width:176px;top:140px;right:8px}#flight:not(.touch) #contact canvas{width:60px;height:47px}}

@@ -11,7 +11,7 @@ export const UPGRADE_PARTS={
   rapid:'多管机炮',speed:'矢量喷口',damage:'穿甲弹组',shield:'护盾发生器',
   crit:'反射式瞄准镜',critDamage:'高能弹头',missile:'猎隼导弹',flare:'热焰投放器',
   drone:'无人机群',wingman:'守望僚机',ground:'支援炮塔',regen:'纳米维修箱',
-  armor:'复合装甲板',vampire:'回收泵',cloak:'光学隐形机体',secondary:'双联副炮',
+  armor:'复合装甲板',vampire:'回收泵',cloak:'光学隐形机体',secondary:'左右翼独立副炮',
   radar:'雷达天线',laser:'脉冲发射器'
 }
 
@@ -168,10 +168,10 @@ const parts={
     for(let i=0;i<5;i++)box(7+i%2*4,-8+i*6,6,9+i%3*3,1,1,i%2?ice:violet)
   },
   secondary({post,box,drum}){
-    post(0,0,-4,3,10,dark);post(0,0,-1,2,9,rim);post(0,0,1,4,8,steel)
-    box(-6,-5,5,13,12,4,rim);box(-3,-5,9,7,5,3,dark);box(-2,0,10,5,1,2,cyan)
     for(const s of sides){
-      const x=5*s
+      const x=10*s
+      post(x,0,-4,3,10,dark);post(x,0,-1,2,9,rim);post(x,0,1,4,8,steel)
+      box(x-5,-5,5,11,12,4,rim);box(x-3,-5,9,7,5,3,dark);box(x-2,0,10,5,1,2,cyan)
       drum(5,6,3,dark,x,6);drum(10,13,1,silver,x,6)
       drum(20,4,2,steel,x,6);drum(22,1,2,orange,x,6);drum(24,1,1,ink,x,6)
     }

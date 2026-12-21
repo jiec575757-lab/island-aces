@@ -1,6 +1,6 @@
 const {stickPoint,stickEvent}=require('./browser-stick.cjs')
 const assert=require('node:assert/strict'),fs=require('node:fs')
-const {chromium}=require('C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {chromium}=require(require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=__dirname+'/../artifacts',checks=[],errors=[]
 let browser
 ;(async()=>{

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs')
-const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||'C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {chromium}=require(process.env.ISLAND_PLAYWRIGHT||require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=__dirname+'/../artifacts',results=[],errors=[]
 let browser
 ;(async()=>{
@@ -9,8 +9,8 @@ let browser
     page.on('pageerror',e=>errors.push(e.stack));await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(2000);await page.locator('#combat-toggle').click();await page.clock.runFor(100)
     await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+100))
     const gate=await page.evaluate(()=>{
-      const c=flightLab.combat,s=flightLab.scene;c.start();const p=s.telemetry,t=c.targets[0],put=(a,d)=>Object.assign(t,{x:p.x+Math.sin(p.yaw+a)*d,y:p.y-Math.cos(p.yaw+a)*d,z:p.z,hp:10000,maxHp:10000,speed:0,shot:999,sam:999})
-      c.targets.forEach(a=>Object.assign(a,{x:p.x+Math.cos(p.yaw)*800,y:p.y+Math.sin(p.yaw)*800,z:p.z,speed:0,shot:999,sam:999}));put(.25,400);c.step(.02);const expanded=c.state.firing
+      const c=flightLab.combat,s=flightLab.scene;c.start();const p=s.telemetry,t=c.targets[1],put=(a,d)=>Object.assign(t,{x:p.x+Math.sin(p.yaw+a)*d,y:p.y-Math.cos(p.yaw+a)*d,z:p.z,hp:10000,maxHp:10000,speed:0,shot:999,sam:999})
+      c.targets.forEach(a=>Object.assign(a,{takeoff:null,x:p.x+Math.cos(p.yaw)*800,y:p.y+Math.sin(p.yaw)*800,z:p.z,speed:0,shot:999,sam:999}));put(.25,400);c.step(.02);const expanded=c.state.firing
       put(.55,200);c.step(.02);const outside=c.state.firing
       put(0,710);c.step(.02);const distant=c.state.firing
       c.effects.push({kind:'missile',enemy:true,x:p.x+70,y:p.y+70,z:p.z,px:p.x+70,py:p.y+70,pz:p.z,vx:0,vy:0,vz:0,speed:0,damage:7,life:.01,maxLife:6});c.step(.02)

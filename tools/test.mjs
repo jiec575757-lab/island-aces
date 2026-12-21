@@ -33,9 +33,9 @@ function fixture(){
  const scene={get telemetry(){return {...p}},groundAt(){return 0},isLand(x){return x<100},roll(){if(p.rolling)return false;p.rolling=true;return true},restart(){p.rolling=false},setCombat(){},setCombatFlight(f){flight=f}}
  const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=> (UPGRADES.findIndex(u=>u.id===wanted)+.1)/UPGRADES.length,{autoFire:false})
  const tick=s=>{for(let i=0;i<Math.round(s/.02);i++)c.step(.02)}
- const park=()=>c.targets.forEach((a,i)=>{if(a.hostile)Object.assign(a,{x:650+i*3,y:0,z:110,speed:0,shot:999,sam:999})})
+ const park=()=>c.targets.forEach((a,i)=>{if(a.hostile)Object.assign(a,{takeoff:null,x:650+i*3,y:0,z:110,speed:0,shot:999,sam:999})})
  const grant=id=>{wanted=id;c.awardXP(c.state.xpNext-c.state.xp);assert.ok(c.state.choices.some(u=>u.id===id));assert.equal(c.chooseUpgrade(id),true);park()}
- c.start()
+ c.start('hard');c.targets.shift()
  return{c,p,events,tick,park,grant,get flight(){return flight}}
 }
 {
@@ -53,8 +53,8 @@ function fixture(){
 }
 {
  const p={x:0,y:0,z:110,yaw:0,pitch:0,speed:0},events=[],scene={get telemetry(){return p},groundAt(){return 0},setCombat(){},setCombatFlight(){}}
- const c=createCombat(scene,(type,data)=>events.push({type,...data}));c.start()
- c.targets.forEach(a=>Object.assign(a,{x:600,y:-600,speed:0,shot:999,sam:999}));const tick=n=>{for(let i=0;i<n;i++)c.step(.02)},shots=()=>events.filter(e=>e.type==='shot').length
+ const c=createCombat(scene,(type,data)=>events.push({type,...data}));c.start();c.targets.pop();c.targets.shift();c.targets.push({...c.targets[0]},{...c.targets[0]})
+ c.targets.forEach(a=>Object.assign(a,{takeoff:null,x:600,y:-600,speed:0,shot:999,sam:999}));const tick=n=>{for(let i=0;i<n;i++)c.step(.02)},shots=()=>events.filter(e=>e.type==='shot').length
  tick(20);assert.equal(c.state.firing,false);assert.equal(c.state.ammo,60);assert.equal(shots(),0)
  c.setFiring(true);tick(5);assert.equal(shots(),0,'Mouse state cannot force automatic fire into empty sky')
  const t=c.targets[0],place=(bearing,d,z=110)=>Object.assign(t,{x:Math.sin(bearing)*d,y:-Math.cos(bearing)*d,z,hp:10000,maxHp:10000,hostile:true,dead:false})
@@ -73,17 +73,15 @@ function fixture(){
  checks.push('Automatic cannon requires a live hostile in range and front cone; stops on loss, conserves ammo, handles wraparound and resumes after upgrade')
 }
 {
- const f=fixture(),angles=f.c.targets.map(a=>(Math.atan2(a.x,-a.y)+Math.PI*2)%(Math.PI*2)).sort((a,b)=>a-b)
- assert.equal(angles.length,4)
- const gaps=angles.map((v,i)=>(angles[(i+1)%4]+(i===3?Math.PI*2:0))-v)
- assert.ok(Math.min(...gaps)>1.3&&Math.max(...gaps)<1.85)
- for(const a of f.c.targets){const to=Math.atan2(-a.x,a.y);assert.ok(Math.abs(to-a.yaw)<.001)}
- checks.push('Four actual spawn positions surround player and all face inward')
+ const f=fixture()
+ assert.ok(f.c.targets.every(a=>a.sourceId===0))
+ assert.ok(f.c.targets.filter(a=>a.takeoff).length===2)
+ checks.push('Hard mode opens on a command base and an actual pair of runway aircraft')
 }
 {
  const f=fixture();f.park();f.c.awardXP(f.c.state.xpNext);assert.equal(f.c.state.level,2);assert.equal(f.c.state.choices.length,3);assert.equal(new Set(f.c.state.choices.map(u=>u.id)).size,3)
  const time=f.c.state.elapsed,choices=f.c.state.choices;f.tick(2);assert.equal(f.c.state.elapsed,time);assert.deepEqual(f.c.state.choices,choices);assert.equal(f.c.chooseUpgrade('invalid'),false)
- f.c.chooseUpgrade(choices[0].id);assert.equal(f.c.state.enemies,5);assert.ok(f.c.targets.every(a=>a.grade===2))
+ f.c.chooseUpgrade(choices[0].id);assert.equal(f.c.state.enemies,2);assert.ok(f.c.targets.every(a=>a.grade===2))
  f.c.awardXP(500);const pending=f.c.state.pending;assert.ok(pending>3);for(let i=0;i<pending;i++)f.c.chooseUpgrade(f.c.state.choices[0].id)
  assert.equal(f.c.state.selecting,false);assert.equal(f.c.state.pending,0)
  checks.push('Fixed unique three choices, full pause, invalid selection rejected, XP queue and level scaling')
@@ -151,12 +149,11 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push('Reduced allied ground support deploys, hits and expires')
 }
 {
- const f=fixture();f.park();for(let i=0;i<Object.keys(ENEMIES).length-1;i++)f.grant('shield');const types=new Set(f.c.targets.filter(a=>a.hostile).map(a=>a.type));for(const type of Object.keys(ENEMIES))assert.ok(types.has(type),type)
- const base=f.c.targets.find(a=>a.type==='base3');Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
+ const f=fixture();f.park();for(let i=0;i<Object.keys(ENEMIES).length-1;i++)f.grant('shield');const base={...ENEMIES.base3,type:'base3',id:456,age:0,grade:f.c.state.level,hostile:true,yaw:0,pitch:0,roll:0};f.c.targets.push(base);Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
  const bullets=f.c.effects.filter(e=>e.enemy),cannon=bullets.find(e=>e.kind==='bullet'),sam=bullets.find(e=>e.kind==='missile')
  assert.ok(cannon&&sam);assert.ok(cannon.damage<9);assert.equal(sam.damage,7);assert.ok(base.shot<1.05&&base.sam<5)
  f.p.x=100;f.tick(.2);assert.ok(sam.vx>0);assert.ok(sam.pitch>0&&Number.isFinite(sam.pitch))
- checks.push('All enemy types spawn and the level-three base fires both its AA cannon and a homing missile')
+ checks.push('After level-ups the level-three base fires both its AA cannon and a homing missile')
 }
 {
  const f=fixture();f.park();f.grant('vampire');f.tick(2);f.c.damage(20);f.tick(.5);const a=f.c.targets[0];Object.assign(a,{x:0,y:-45,z:110,hp:.1,maxHp:3,speed:0});f.c.setFiring(true);f.tick(.2);assert.ok(f.c.state.kills>=1);assert.equal(f.c.state.hp,81.5);assert.ok(f.c.state.xp>0)

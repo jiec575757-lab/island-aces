@@ -1,49 +1,57 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-game=next(root.glob('*2.3.html')).as_uri()+'?inspect'
+game=next(root.glob('*2.4.html')).as_uri()+'?inspect'
 errors=[]
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome',headless=True)
  for w,h,mobile in [(1280,800,False),(740,320,True)]:
   p=b.new_page(viewport={'width':w,'height':h},is_mobile=mobile,has_touch=mobile)
-  p.set_default_timeout(7000)
+  p.set_default_timeout(12000)
   p.on('pageerror',lambda e:errors.append(str(e)))
   p.clock.install()
   p.goto(game)
   p.wait_for_function("!!window.flightLab")
   p.clock.pause_at(p.evaluate("Date.now()+2000"))
-  p.clock.run_for(1800)
-  assert p.evaluate('!!window.flightLab'),errors
+  p.clock.run_for(1500)
+  assert not p.locator('#drill').count()
   p.locator('#settings-toggle').click()
-  p.select_option('#drill',value='escort')
-  p.locator('#launch-drill').click()
-  p.clock.run_for(2340)
-  assert p.locator('#wing-mode').is_visible(),errors
-  if mobile:p.locator('#wing-mode').tap()
-  else:p.keyboard.press('v')
-  p.clock.run_for(50)
-  assert '防御' in p.locator('#wing-mode').inner_text()
-  p.keyboard.press('v')
-  p.evaluate("""()=>{const {combat:c,scene:s}=flightLab,p=s.telemetry,a=p.yaw-1.35
-    c.damage(8,{x:p.x+100*Math.cos(p.yaw),y:p.y+100*Math.sin(p.yaw)})
-    c.effects.push({kind:'missile',homing:true,playerTarget:true,enemy:true,x:p.x+Math.sin(a)*190,y:p.y-Math.cos(a)*190,z:p.z,speed:155,vx:-155*Math.sin(a),vy:155*Math.cos(a),vz:0,life:5,maxLife:5,damage:8})
-  }""")
-  p.clock.run_for(360)
-  assert '导弹来袭' in p.inner_text('#warning-text'),(errors,p.evaluate('flightLab.snapshot()'))
-  assert '右翼' in p.inner_text('#damage-state')
-  p.screenshot(path=str(root/f'artifacts/sortie-{w}.png'))
-  assert p.evaluate('flightLab.combat.state.mission.id')=='escort'
+  assert p.locator('#difficulty').input_value()=='easy'
+  p.locator('#settings-close').click()
+  p.locator('#combat-toggle').click()
+  p.clock.run_for(1050)
+  assert p.locator('#contact').is_visible()
+  assert '总基地' in p.inner_text('#contact-name')
+  assert int(p.locator('#contact-model').get_attribute('data-faces'))>0
+  assert p.evaluate("flightLab.combat.targets.filter(a=>a.takeoff).length")==2
+  assert 'HEAT' not in p.inner_text('#systems')
+  assert p.locator('#pixel-hud').get_attribute('data-heat') is not None
+  assert p.locator('#pixel-hud').get_attribute('data-tracking') is not None
+  p.screenshot(path=str(root/f'artifacts/airfield-{w}.png'))
+  p.clock.run_for(2750)
+  assert '巡逻战机' in p.inner_text('#contact-name')
+  assert '×2' in p.inner_text('#contact-name')
+  assert p.evaluate("!flightLab.paused&&flightLab.combat.state.elapsed>3.5")
+  p.screenshot(path=str(root/f'artifacts/contact-{w}.png'))
   p.keyboard.press('p')
-  time=p.evaluate('flightLab.combat.state.mission.remaining')
-  p.clock.run_for(520)
-  assert p.evaluate('flightLab.combat.state.mission.remaining')==time
+  time=p.evaluate('flightLab.combat.state.countdown')
+  p.clock.run_for(350)
+  assert p.evaluate('flightLab.combat.state.countdown')==time
   p.keyboard.press('p')
-  for v in ['raid','fleet','ace','supply','evac','battle','hunt','intercept','hold']:
-   p.evaluate("v=>{flightLab.setCombat(false);flightLab.setCombat(true,v)}",v)
-   p.clock.run_for(100)
-   assert p.evaluate('flightLab.combat.state.mission.id')==v,(v,p.inner_text('#orders'))
-  print(w,'10 mission starts, wing control, incoming missile, damage and pause OK',errors)
+  p.evaluate("""()=>{const c=flightLab.combat,t=c.targets.find(a=>a.type==='hq')
+    c.effects.push({kind:'bullet',enemy:false,x:t.x,y:t.y,z:t.z+24,vx:0,vy:0,vz:0,damage:999,life:2})
+    c.step(.02)}""")
+  p.clock.run_for(80)
+  assert '胜利' in p.inner_text('#result-screen h1')
+  assert p.locator('#ad-revive').is_hidden()
+  p.screenshot(path=str(root/f'artifacts/victory-{w}.png'))
+  p.locator('#free-flight').click()
+  p.locator('#settings-toggle').click()
+  p.select_option('#difficulty',value='hard')
+  p.locator('#settings-close').click()
+  p.locator('#combat-toggle').click()
+  assert p.evaluate("flightLab.combat.state.baseHp")==600
+  print(w,'runway, notices, heat and tracking, pause, victory, difficulty OK',errors)
   p.close()
  p=b.new_page()
  p.on('pageerror',lambda e:errors.append(str(e)))
@@ -60,4 +68,3 @@ with sync_playwright() as pw:
  b.close()
  assert not errors,errors
  print('18 pairs verified')
-

@@ -1,5 +1,6 @@
-import { clearSight, wingModes, missions, incoming, impactPart, objective, outcome } from './sortie.js'
-import { UPGRADES, upgradeById, deriveStats, xpRequired, PLAYER_MAX_HP, WING_SHARE } from './upgrades.js?v=2.3.0'
+import { clearSight, wingModes, incoming, impactPart } from './sortie.js'
+import { difficulties, headquarters, satelliteTypes, formations, runway, taxi, traits } from './siege.js'
+import { UPGRADES, upgradeById, deriveStats, xpRequired, PLAYER_MAX_HP, WING_SHARE } from './upgrades.js?v=2.4.0'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), angle=a=>a-Math.PI*2*Math.round(a/(Math.PI*2))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const segment=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)/(dx*dx+dy*dy+dz*dz||1),0,1);return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t,p.z-a.z-dz*t)}
@@ -28,38 +29,35 @@ export const ENEMIES={
   command:{name:'空中指挥机',hp:18,speed:49,damage:0,contact:18,xp:55,scale:1,elite:true,model:'command',command:360,hitRadius:16},
   sub:{name:'潜艇',hp:36,speed:16,damage:0,contact:18,xp:86,model:'sub',elite:true,marine:true,water:[33,10],hitRadius:23,height:17,muzzle:12,missiles:'homing'},
 }
-const TYPES_BY_STRENGTH=Object.keys(ENEMIES)
-export const SPAWN_UNLOCKS=Object.fromEntries(TYPES_BY_STRENGTH.slice(1).map((type,i)=>[type,i+2]))
+
+export const SPAWN_UNLOCKS=Object.fromEntries([...formations.map((id,i)=>[id,i+1]),...satelliteTypes.map((id,i)=>[id,2*i+2])])
 export const ENEMY_LIMITS={tank:3,base:2,base2:2,base3:1,base4:1,carrier:1,base5:1,jammer:1,awacs:1,bomber:2,ew:1,command:1,cargo:1,sub:1,stealth:2,heli:2}
-const unlockedTypes=level=>TYPES_BY_STRENGTH.slice(0,level)
 const atDistance=(p,bearing,distance)=>({x:p.x+Math.sin(bearing)*distance,y:p.y-Math.cos(bearing)*distance})
 const horizontal=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const altitudeFactor=p=>clamp(1+((p.z??110)-110)*.0018,.84,1.32)
 const air=a=>!a.ground&&!a.marine
 const isHostile=a=>a.hostile&&!a.dead
 const isRound=e=>e.kind==='bullet'||e.kind==='missile'||e.kind==='drone'
-const MAX_ENEMIES=32
+
 const MAX_ENEMY_ROUNDS=640
 const JAMMED_PASSIVES=5
-export const encounterSize=(level,elapsed,wave=1)=>Math.min(26,4+level-1+Math.floor(elapsed/24)+Math.min(4,wave-1))
-export function enemyGrowth(level,elapsed=0){
-  const ranks=Math.max(0,level-1),minutes=elapsed/60
+export function enemyGrowth(level,elapsed=0,rules=difficulties.hard){
+  const ranks=Math.max(0,level-1)*rules.growth,minutes=elapsed/60*rules.growth
   return {
     move:Math.min(2,1+.033*ranks+.12*minutes),
     projectile:Math.min(2.15,1+.038*ranks+.17*minutes),
-    volley:Math.min(7,1+Math.floor(ranks/4)+Math.floor(elapsed/48)),
+    volley:Math.min(Math.ceil(7*rules.growth),1+Math.floor(ranks/4)+Math.floor(elapsed*rules.growth/48)),
     cadence:Math.min(2.65,1+.063*ranks+.24*minutes),
     detection:Math.min(1.85,1+.035*ranks+.095*minutes),
-    missiles:Math.min(5,1+Math.floor(ranks/4)),
+    missiles:Math.min(Math.ceil(5*rules.growth),1+Math.floor(ranks/4)),
   }
 }
 export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=true}={}){
-  let S={},actors=[],effects=[],ranks={},stats=deriveStats(),timers={},sequence=0,offers=[],pending=0,refreshes=0,wingSlots=[],nextWave=0,reinforce=0,unintroduced=new Set(),manualFire=false,enemyRounds=0
+  let S={},actors=[],effects=[],ranks={},stats=deriveStats(),timers={},sequence=0,offers=[],pending=0,refreshes=0,wingSlots=[],pendingFlights=[],rules=difficulties.easy,manualFire=false,enemyRounds=0
   let jammer=null,runId=0
   const suppressed=new Set()
   const ownedWings=()=>wingSlots.map(s=>s.actor).filter(a=>a&&!a.dead)
-  const solo=()=>S.mission?.id==='ace'
-  const livingWings=()=>solo()||suppressed.has('wingman')?[]:ownedWings()
+  const livingWings=()=>suppressed.has('wingman')?[]:ownedWings()
   const shieldAvailable=()=>stats.shieldMax>0?S.shield:0
   const cloaked=()=>!suppressed.has('cloak')&&S.cloak>0
   let best=0;try{best=Number(localStorage.getItem('island-aces-best')||0)}catch{}
@@ -71,10 +69,10 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     updateFiring();scene.setCombat(actors.filter(a=>!a.submerged),effects)
     const broken=S.parts||{}
     scene.setCombatFlight?.(S.active?{
-      speed:stats.speed*(S.boostSupply>0?1.25:1)*(broken.engine?.82:1),
+      speed:stats.speed*(broken.engine?.82:1),
       agility:stats.agility*(1-.12*Number(!!broken.left)-.12*Number(!!broken.right)),
       shield:shieldAvailable()>0,armor:S.hp<=50&&stats.armor>0,cloaked:cloaked(),
-      parts:broken,loadout:ranks,suppressed
+      parts:broken,loadout:ranks,suppressed,approach:S.elapsed<4?S.elapsed:null
     }:null)
   }
   function instruments(dt,p){
@@ -93,7 +91,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     }
   }
   const blast=(p,size=6,kind='blast')=>effects.push({kind,x:p.x,y:p.y,z:p.z,size,life:.48,maxLife:.48})
-  const save=()=>{if(!S.drill&&S.score>best){best=S.score;try{localStorage.setItem('island-aces-best',String(best))}catch{}}}
+  const save=()=>{if(S.score>best){best=S.score;try{localStorage.setItem('island-aces-best',String(best))}catch{}}}
   function rebuildStats(){
     stats=deriveStats(Object.fromEntries(Object.entries(ranks).filter(([id])=>!suppressed.has(id))))
   }
@@ -148,7 +146,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const p=scene.telemetry,id=sequence++,def=ENEMIES[type],a=bearing??p.yaw+id*2.399
     let pos
     if(def.ground)pos=landPos(p,Math.max(155,distance),a,def.hitRadius*.65)
-    else if(def.marine)pos=seaPos(p,Math.max(240,distance),a,def)
+    else if(def.marine)pos=seaPos(source??p,Math.max(240,distance),a,def)
     else{
       pos=atDistance(source??p,a,distance)
       pos.z=source?source.z+source.height+12:p.z+((id%3)-1)*12
@@ -167,217 +165,114 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       launchClock:def.launch,healFlash:0,age:0,collision:0,dead:false,zone,sourceId:source?.id,
     }
   }
-  function nextHostile(bearing,distance,patrol){
-    const pool=unlockedTypes(S.level)
-    const type=pool.length===1||sequence%3===0?'fighter':pool[1+(sequence+S.wave)%(pool.length-1)]
-    return spawn(type,{bearing,distance,patrol})??spawn('fighter',{bearing,distance,patrol})
+  const mobileCount=()=>actors.filter(a=>isHostile(a)&&!a.ground).length
+  const hq=()=>actors.find(a=>a.type==='hq'&&isHostile(a))
+  function announce(a){
+    emit('spawn',{type:a.type,name:a.name,detail:traits[a.type]})
   }
-  const desiredCount=()=>encounterSize(S.level,S.elapsed,S.wave)
-  const liveCount=()=>actors.filter(isHostile).length
-  function introduceEnemies(){
-    for(const type of unintroduced){
-      if(!actors.some(a=>isHostile(a)&&a.type===type)){
-        const a=spawn(type,{patrol:type!=='fast'})
-        if(!a)continue
-        if(liveCount()>=desiredCount()){
-          const replace=actors.find(v=>isHostile(v)&&v.type==='fighter')
-          if(!replace)continue
-          replace.dead=true
-        }
-        actors.push(a)
+  function launch(source,type,lane=1,delay=0){
+    if(!source||source.dead||mobileCount()>=rules.cap)return null
+    const a=spawn(type,{source,bearing:source.yaw,distance:0})
+    if(!a)return null
+    a.cruise=a.speed;a.takeoff=runway(source,lane,delay)
+    taxi(a,0,(x,y)=>scene.groundAt(x,y))
+    actors.push(a);announce(a)
+    return a
+  }
+  function establishBase(type,center,yaw){
+    const def=type==='hq'?headquarters:ENEMIES[type]
+    const hp=type==='hq'?rules.hp:def.hp
+    const a={...def,...center,type,hp,maxHp:hp,id:sequence++,hostile:true,age:0,grade:S.level,
+      yaw,pitch:0,roll:0,shot:4,sam:6,rocket:8,launchClock:def.launch,laserClock:6,collision:0,dead:false}
+    scene.prepareField?.(a)
+    a.z=scene.groundAt(a.x,a.y)+1
+    actors.push(a);announce(a)
+    return a
+  }
+  function addSatellite(base){
+    const index=S.satellites
+    if(index>=satelliteTypes.length)return
+    const angle=base.yaw+Math.PI*index/3
+    const pos=atDistance(base,angle,320+index%2*65)
+    // Site each new base on the ring without building over a surviving ship.
+    if(actors.some(a=>a.marine&&!a.dead&&horizontal(a,pos)<175))return
+    establishBase(satelliteTypes[index],pos,angle)
+    S.satellites++
+  }
+  function startWave(base){
+    S.wave++;S.countdown=rules.interval
+    if(S.wave%2===0)addSatellite(base)
+    const count=S.wave===1?rules.initial:rules.batch
+    for(let i=0;i<count;i++){
+      const type=i===0?formations[(S.wave-1)%formations.length]:'fighter'
+      if(mobileCount()>=rules.cap)break
+      if(ENEMIES[type].marine){
+        const a=spawn(type,{source:base,bearing:base.yaw+S.wave,distance:420})
+        if(a){actors.push(a);announce(a);continue}
       }
-      unintroduced.delete(type);emit('enemy-unlock',{name:ENEMIES[type].name,level:SPAWN_UNLOCKS[type]})
+      const choice=ENEMIES[type].marine?'fighter':type
+      // Additional pairs leave the hangar only after the previous pair clears it.
+      if(i<2){
+        if(!launch(base,choice,i?-1:1,i*.55))launch(base,'fighter',i?-1:1,i*.55)
+      }else pendingFlights.push({at:S.elapsed+3.4+(i-2)*.65,type:choice,lane:i%2?-1:1})
     }
-  }
-  function finishWave(result){
-    if(nextWave)return
-    const m=S.mission
-    if(m){
-      if(result==='won'){
-        S.missionsWon++;S.score+=500;S.hp=Math.min(PLAYER_MAX_HP,S.hp+15);S.ammo=stats.ammoMax;save()
-      }
-      S.intermission=result==='won'?'任务完成  +500 分 · 修复 15 · 补弹':'任务未完成 · 继续出击'
-      emit('mission-end',{id:m.id,result})
-    }else S.intermission='第 '+S.wave+' 波完成 · 下一波即将抵达'
-    nextWave=3
-    actors=actors.filter(a=>!a.hostile&&!a.missionUnit)
-    effects=effects.filter(e=>!isRound(e)&&e.kind!=='laser-warn')
-    S.threat=null;S.ew=false;S.relay=false
-    emit('clear',{wave:S.wave})
-  }
-  function checkWave(){
-    const empty=liveCount()===0
-    if(['escort','fleet','supply','evac'].includes(S.mission?.id)&&!actors.some(a=>a.priority&&!a.hostile&&!a.dead))S.mission.failed=true
-    const result=S.mission?outcome(S.mission,empty):empty||S.waveKills>=S.quota?'won':null
-    if(result)finishWave(result)
-    return !!result
-  }
-  function friendly(type,pos,options={}){
-    const a={...pos,type,model:type,id:sequence++,yaw:scene.telemetry.yaw,roll:0,pitch:0,hostile:false,
-      hp:100,shield:0,age:0,shot:1,scale:1,missionUnit:true,...options}
-    a.maxHp=a.hp;actors.push(a);return a
-  }
-  function missionWave(m,p){
-    const point=(d,off=0)=>({...atDistance(p,p.yaw+off,d),z:p.z})
-    const enemy=(type,bearing,distance,flags={})=>{
-      const a=spawn(type,{bearing:p.yaw+bearing,distance})
-      if(a)actors.push(Object.assign(a,flags))
-      return a
+    if(S.wave%3===0){
+      const p=scene.telemetry,type=S.wave%6===0?'rescue':'tanker'
+      actors.push({...atDistance(p,p.yaw+.09,295),z:p.z,yaw:p.yaw,id:sequence++,type,model:type,
+        service:true,hp:100,maxHp:100,hostile:false,age:0,scale:1,roll:0,pitch:0})
+      emit('support',{text:type==='tanker'?'加油机接近 · 可恢复 30 生命':'救援机接近 · 可修复机体'})
     }
-    const guard={priority:true,protected:true}
-    if(m.id==='escort'){
-      friendly('cargo',point(130,.25),{...guard,hp:95,speed:46})
-      m.length=1100;m.travel=0
-    }
-    if(m.id==='fleet'){
-      const pos=seaPos(p,240,p.yaw,ENEMIES.carrier)
-      if(!pos)return false
-      friendly('carrier',pos,{...guard,marine:true,hp:180,water:[65,24],height:31,hitRadius:61,yaw:pos.yaw})
-      enemy('bomber',.35,375,{raider:true})
-    }
-    if(m.id==='escort'||m.id==='fleet'){
-      for(const s of [-1,1])enemy('fighter',s*1.15,320,{raider:true})
-    }
-    if(m.id==='supply'){
-      const pos=point(420,-.46)
-      friendly('drop',pos,{priority:true})
-      enemy('cargo',.39,605,{racer:true})
-    }
-    if(m.id==='evac'){
-      S.hp=Math.min(55,S.hp);S.parts.engine=15
-      friendly('rescue',point(760,.95),{priority:true})
-    }
-    if(m.id==='battle'){
-      m.count=12
-      for(const side of [-1,1]){
-        for(let i=0;i<3;i++)friendly('ally',point(55+i*38,side*.62),{squad:true,hp:42,scale:.8})
-        for(let i=0;i<6;i++)enemy(['command','fighter','heli','fighter','stealth','fighter'][i],side*(.45+.06*i),360+i*32)
-      }
-      return true
-    }
-    for(let i=0;i<(m.count||0);i++){
-      const a=enemy(m.type,i?-.65:.24,295+i*70,{priority:true,rocket:7+i*3})
-      if(!a)return false
-      if(m.id==='ace')Object.assign(a,{ace:true,name:'幽影王牌',hp:32,maxHp:32,shot:1,sam:2})
-    }
-    return true
+    emit('wave',{wave:S.wave})
   }
   function supply(text,hp){
     S.hp=Math.min(PLAYER_MAX_HP,S.hp+hp);S.ammo=stats.ammoMax;S.heat=0;S.hot=false
     emit('support',{text})
   }
   function tickOperations(dt,p){
-    const m=S.mission
-    if(nextWave)return
-    const objectiveUnit=actors.find(a=>a.priority&&!a.hostile)
-    if(m){
-      m.remaining=Math.max(0,m.remaining-dt)
-      if(m.id==='battle'){
-        m.detail=S.waveKills+'/'+m.count
-        m.completed=S.waveKills>=m.count||!liveCount()
-      }
-      if(m.id==='escort'||m.id==='fleet'){
-        if(!objectiveUnit||objectiveUnit.dead)m.failed=true
-        else {
-          const a=objectiveUnit
-          if(m.id==='escort'){
-            m.travel=Math.min(m.length,m.travel+dt*a.speed)
-            Object.assign(a,atDistance(a,a.yaw,a.speed*dt));a.z=Math.max(a.z,scene.groundAt(a.x,a.y)+25)
-            m.completed=m.travel>=m.length
-          }else m.completed=m.remaining<=0
-          m.detail=Math.ceil(a.hp)+' HP'+(m.travel?' · '+Math.ceil(m.length-m.travel)+'m':'')
-        }
-      }
-      if(m.id==='supply'||m.id==='evac'){
-        const a=objectiveUnit
-        if(!a){m.failed=true;return}
-        a.z=Math.max(a.z,scene.groundAt(a.x,a.y)+20)
-        const d=horizontal(p,a),racer=actors.find(a=>a.racer&&!a.dead)
-        m.detail=Math.ceil(d)+'m'
-        m.completed=d<80
-        if(m.completed){
-          if(m.id==='evac')S.parts={}
-          supply(m.id==='evac'?'抵达救援区 · 机体修复':'空投回收 · 补给完成',25)
-        }else if(racer&&horizontal(racer,a)<65)m.failed=true
-      }
+    const base=hq()
+    if(!base)return
+    S.countdown-=dt
+    if(S.countdown<=0)startWave(base)
+    while(pendingFlights.length&&pendingFlights[0].at<=S.elapsed){
+      const f=pendingFlights.shift()
+      launch(base,f.type,f.lane)
     }
     for(const a of actors){
-      if(a.hostile||a.dead||!a.missionUnit)continue
+      if(!a.service||a.dead)continue
       a.age+=dt
-      if(a.service){
-        if(a.type==='tanker')Object.assign(a,atDistance(a,a.yaw,dt*38))
-        if(horizontal(p,a)<100){
-          if(a.type==='rescue'){S.parts={};supply('救援到达 · 修复 25',25)}
-          else{S.boostSupply=12;supply('加油完成 · 12 秒加速',0)}
-          a.dead=true
-        }else if(a.age>=20)a.dead=true
-        else if(a.type==='rescue'){
-          a.yaw=bearingTo(a,p);Object.assign(a,atDistance(a,a.yaw,57*dt))
-          a.z=Math.max(scene.groundAt(a.x,a.y)+22,a.z+(p.z-a.z)*dt)
+      if(horizontal(p,a)<100){
+        if(a.type==='rescue'){S.parts={};supply('救援到达 · 修复 25',25)}
+        else{
+          const recovered=Math.min(30,PLAYER_MAX_HP-S.hp)
+          S.hp+=recovered
+          emit('support',{text:'空中加油 · 生命 +'+Math.round(recovered)})
         }
-      }
-      if(a.squad||a.marine){
-        const t=nearest(a,1100)
-        if(!t)continue
-        if(a.squad){
-          a.yaw=bearingTo(a,t)
-          Object.assign(a,atDistance(a,a.yaw,Math.min(75*dt,Math.max(0,horizontal(a,t)-90))))
-          a.z=Math.max(scene.groundAt(a.x,a.y)+20,a.z+(t.z-a.z)*dt)
-        }
-        a.shot-=dt
-        if(a.shot<=0&&horizontal(a,t)<390){
-          projectile({...a,z:a.z+(a.marine?20:0)},t,{damage:1})
-          a.shot=a.marine?.45:.68
-        }
+        a.dead=true
+      }else if(a.age>=20)a.dead=true
+      else{
+        if(a.type==='rescue')a.yaw=bearingTo(a,p)
+        Object.assign(a,atDistance(a,a.yaw,dt*(a.type==='rescue'?57:38)))
+        a.z=Math.max(scene.groundAt(a.x,a.y)+22,a.z+(p.z-a.z)*dt)
       }
     }
   }
-  function makeWave(){
-    const p=scene.telemetry,count=desiredCount(),offset=S.wave*.31,spread=Math.PI*2/count
-    if(solo()){
-      for(const a of ownedWings())actors.push(Object.assign(a,wingPosition(p,a.slot)))
-    }
-    S.waveKills=0;S.quota=Math.min(12,S.wave+3);S.mission=objective(S.wave);S.intermission=''
-    if(solo())actors=actors.filter(a=>a.type!=='ally'&&a.type!=='support')
-    if(S.mission&&!missionWave(S.mission,p)){
-      // A landless map or a completely dry map cannot host a base or a carrier.
-      actors=actors.filter(a=>!a.hostile&&!a.missionUnit)
-      S.mission=objective(40);missionWave(S.mission,p)
-    }
-    const m=S.mission
-    if(!m&&S.wave%3===0){
-      const type=S.wave%6===0?'rescue':'tanker'
-      friendly(type,{...atDistance(p,p.yaw+.17,345),z:p.z},{service:true,priority:true})
-      emit('support',{text:type==='tanker'?'前方加油机 · 接近补给':'前方救援机 · 接近维修'})
-    }
-    const limit=!m?count:m.id==='ace'?1:m.id==='battle'?12:Math.min(9,count)
-    for(let i=liveCount();i<limit;i++){
-      const patrol=S.wave>1&&i%4===1
-      const a=m?spawn(i%4===0?'fast':'fighter',{bearing:p.yaw+offset+i*spread,distance:315+i*20}):nextHostile(p.yaw+offset+i*spread+(i%2?.08:-.08),patrol?390:185+(i*43%4)*27,patrol)
-      actors.push(a)
-    }
-    if(!m)introduceEnemies()
-    nextWave=0;reinforce=8;emit('wave',{wave:S.wave,level:S.level})
+  function start(difficulty='easy'){
+    runId++;rules=difficulties[difficulty]||difficulties.easy
+    actors=[];effects=[];ranks={};stats=deriveStats();timers={};sequence=0;offers=[];pending=0;refreshes=0;wingSlots=[];pendingFlights=[];manualFire=false
+    jammer=null;suppressed.clear();warningClock=0;lightning=0
+    S={difficulty:rules.name,won:false,satellites:0,countdown:0,tracking:0,heat:0,hot:false,wingMode:0,parts:{},threat:null,active:true,over:false,revived:false,hp:PLAYER_MAX_HP,shield:0,score:0,kills:0,wave:0,level:1,xp:0,elapsed:0,firing:false,shotClock:0,ammo:60,recovery:0,grace:rules.grace,cloak:0}
+    scene.clearFields?.();scene.pointerLeave?.();scene.release?.();scene.restart?.()
+    const p=scene.telemetry
+    const base=establishBase('hq',atDistance(p,p.yaw+.06,285),p.yaw+1.22)
+    startWave(base);sync()
   }
-  function reinforcements(dt){
-    reinforce-=dt
-    if(reinforce>0)return
-    reinforce=Math.max(2.5,8/enemyGrowth(S.level,S.elapsed).cadence)
-    introduceEnemies()
-    if(liveCount()<desiredCount())actors.push(nextHostile(undefined,345+(sequence%4)*35,sequence%3===1))
+  function stop(){
+    save();S.active=false;S.over=false;S.firing=false;S.threat=null;S.parts={};S.ew=false;S.relay=false
+    actors=[];effects=[];offers=[];pending=0;refreshes=0;wingSlots=[];pendingFlights=[];jammer=null
+    suppressed.clear();scene.clearFields?.();rebuildStats();sync()
   }
-  function start(drill){
-    runId++
-    actors=[];effects=[];ranks={};stats=deriveStats();timers={};sequence=0;offers=[];pending=0;refreshes=0;wingSlots=[];nextWave=0;unintroduced=new Set();manualFire=false
-    jammer=null;suppressed.clear();warningClock=0
-    const training=missions.findIndex(m=>m.id===drill)
-    if(training>=0){ranks={missile:1,secondary:1,armor:1,wingman:1};rebuildStats()}
-    S={drill:training>=0,boostSupply:0,heat:0,hot:false,wingMode:0,parts:{},threat:null,missionsWon:0,ew:false,relay:false,active:true,over:false,revived:false,hp:PLAYER_MAX_HP,shield:0,score:0,kills:0,wave:training<0?1:5*(training+1),level:1,xp:0,elapsed:0,firing:false,shotClock:0,ammo:60,recovery:0,grace:1.8,cloak:0}
-    scene.release?.();scene.restart?.();makeWave();sync()
-  }
-  function stop(){save();S.active=false;S.over=false;S.firing=false;S.threat=null;S.parts={};S.mission=null;S.intermission='';S.ew=false;S.relay=false;actors=[];effects=[];offers=[];pending=0;refreshes=0;wingSlots=[];jammer=null;suppressed.clear();rebuildStats();sync()}
   function revive(expectedRun){
-    if(!S.active||!S.over||S.revived||expectedRun!==runId)return false
+    if(!S.active||!S.over||S.won||S.revived||expectedRun!==runId)return false
     S.revived=true;S.over=false;S.hp=PLAYER_MAX_HP*.5;S.ammo=stats.ammoMax
     S.heat=0;S.hot=false;S.grace=3;S.recovery=0;S.shotClock=0;S.parts={};S.threat=null;warningClock=0
     effects=effects.filter(e=>!e.enemy||!isRound(e))
@@ -399,8 +294,6 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     S.xp+=value
     while(S.xp>=xpRequired(S.level)){
       S.xp-=xpRequired(S.level);S.level++;pending++
-      const type=TYPES_BY_STRENGTH[S.level-1]
-      if(type)unintroduced.add(type)
     }
     offer()
   }
@@ -413,17 +306,11 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     if(id==='shield')for(const ally of ownedWings())ally.shield+=30*WING_SHARE
     for(const a of actors)if(a.hostile&&a.grade<S.level)a.grade=S.level
     emit('chosen',{id,rank:ranks[id]})
-    if(!pending&&!nextWave&&!checkWave()){
-      if(!S.mission){
-        introduceEnemies()
-        for(let i=liveCount();i<desiredCount();i++)actors.push(nextHostile(undefined,undefined,i%4===1))
-      }
-    }
     offer();sync();return true
   }
   function damage(amount,from){
     if(!S.active||S.over||offers.length||S.grace>0)return false
-    const absorbed=Math.min(shieldAvailable(),amount);S.shield-=absorbed;S.hp=Math.max(0,S.hp-(amount-absorbed)*(S.hp<=50?1-stats.armor:1));S.recovery=0;S.grace=.45
+    const absorbed=Math.min(shieldAvailable(),amount);S.shield-=absorbed;S.hp=Math.max(0,S.hp-(amount-absorbed)*(S.hp<=50?1-stats.armor:1));S.recovery=0;S.grace=rules===difficulties.easy?.85:rules===difficulties.normal?.55:.45
     if(amount>absorbed&&S.hp>0){
       const part=impactPart(scene.telemetry,from)
       S.parts[part]=8
@@ -436,28 +323,28 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     if(a.dead)return;a.dead=true;blast(a,a.marine?32:a.ground?23:12)
     if(!credit){sound('explosion',a,.8);return}
     if(a.type==='cargo')supply('运输机击破 · 修复 15 并补弹',15)
-    S.waveKills++;if(a.priority&&S.mission)S.mission.kills++
+    if(a.type==='hq'){
+      S.score+=3000;S.kills++;S.over=true;S.won=true;S.firing=false;S.threat=null;save()
+      sound('explosion',a,1.5);emit('over',{...S,best});return
+    }
     S.kills++;S.score+=Math.round(a.xp*10*(1+.06*(a.grade-1)));S.hp=Math.min(PLAYER_MAX_HP,S.hp+stats.killHeal);save()
     const xp=Math.round(a.xp*(1+.12*(a.grade-1)))
     emit('kill',{score:S.score,kills:S.kills,name:a.name,xp,source:a,heavy:!!(a.ground||a.marine)});awardXP(xp)
   }
-  function hit(a,amount,canCrit=true){if(a.dead)return;const critical=canCrit&&random()<stats.critChance;a.hp-=amount*(critical?stats.critMultiplier:1);blast(a,critical?4:2);if(a.hp<=0)kill(a);else sound('impact',a,critical?.8:.55)}
+  function hit(a,amount,canCrit=true){if(a.dead||S.over)return;const critical=canCrit&&random()<stats.critChance;a.hp-=amount*(critical?stats.critMultiplier:1);blast(a,critical?4:2);if(a.hp<=0)kill(a);else sound('impact',a,critical?.8:.55)}
   function allyDamage(ally,amount){
+    amount*=rules.damage
     if(!ally||ally.dead)return
     const absorbed=Math.min(stats.shieldMax>0?ally.shield:0,amount);ally.shield-=absorbed;ally.recovery=0
     ally.hp=Math.max(0,ally.hp-(amount-absorbed))
-    if(ally.hp<=0&&ally.missionUnit){
-      ally.dead=true;blast(ally,14)
-      if(ally.protected&&S.mission)S.mission.failed=true
-      return
-    }
+
     if(ally.hp<=0){ally.dead=true;blast(ally,9);wingSlots[ally.slot].revive=stats.wingRevive;emit('support',{text:`僚机 ${ally.slot+1} 被击落 / 正在重建`})}
   }
   const hitCenter=a=>({...a,z:a.z+(a.height??0)*.4})
   const bearingTo=(from,to)=>Math.atan2(to.x-from.x,from.y-to.y)
   function nearest(p,range=stats.autoRange,cone=Math.PI){
     let target=null,best=range
-    for(const a of actors){if(!isHostile(a)||a.submerged||a.masked||a.hp<=0)continue;const d=dist(p,hitCenter(a)),bearing=bearingTo(p,a);if(d<best&&Math.abs(angle(bearing-p.yaw))<=cone){target=a;best=d}}
+    for(const a of actors){if(!isHostile(a)||a.takeoff||a.submerged||a.masked||a.hp<=0)continue;const d=dist(p,hitCenter(a)),bearing=bearingTo(p,a);if(d<best&&Math.abs(angle(bearing-p.yaw))<=cone){target=a;best=d}}
     return target
   }
   function updateFiring(){
@@ -489,7 +376,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   function fireLaser(from,end,enemy,damageAmount,p){
     effects.push({kind:'laser',x:from.x,y:from.y,z:from.z,end,enemy,life:.18,maxLife:.18})
     if(enemy){
-      if(segment(p,from,end)<8)damage(damageAmount,from)
+      if(segment(p,from,end)<8)damage(damageAmount*rules.damage,from)
       for(const ally of livingWings())if(segment(ally,from,end)<9)allyDamage(ally,damageAmount)
     }else{
       let first=null,nearestDistance=Infinity
@@ -504,7 +391,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   }
   function periodic(id,interval,action){if(suppressed.has(id)||!ranks[id])return;timers[id]=(timers[id]??1)-S.dt;if(timers[id]<=0&&action()!==false)timers[id]=interval}
   function support(dt,p){
-    for(let i=0;!solo()&&i<stats.wingCount;i++){
+    for(let i=0;i<stats.wingCount;i++){
       const slot=wingSlots[i]??=( {actor:null,revive:0} ),side=i%2? -1:1,row=Math.floor(i/2),across=side*(28+row*18),behind=18+row*22
       let {x,y}=wingPosition(p,i)
       let ally=slot.actor
@@ -543,7 +430,14 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       }
     }
     periodic('missile',stats.missileInterval,()=>{const t=nearest(p);if(!t)return false;projectile(p,t,{kind:'missile',speed:190,damage:stats.missileDamage,life:7});sound('missile-launch',p)})
-    periodic('secondary',stats.secondaryInterval,()=>{const t=nearest(p);if(!t)return false;projectile(p,t,{damage:stats.damage*stats.secondaryDamage,speed:490});sound('wing-shot',p,.62)})
+    periodic('secondary',stats.secondaryInterval,()=>{
+      const t=nearest(p);if(!t)return false
+      for(const side of [-1,1]){
+        const gun=atDistance(p,p.yaw+side*Math.PI/2,8)
+        projectile({...p,...gun},t,{damage:stats.damage*stats.secondaryDamage*.5,speed:490})
+      }
+      sound('wing-shot',p,.62)
+    })
     periodic('laser',stats.laserInterval,()=>{
       const range=stats.cannonRange+85,t=nearest(p,range,stats.cannonCone)
       if(!t)return false
@@ -552,7 +446,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     periodic('drone',stats.droneInterval,()=>{const t=nearest(p);if(!t)return false;projectile({...p,x:p.x+3},t,{kind:'drone',speed:130,damage:stats.droneDamage,life:9});sound('drone-launch',p)})
     periodic('flare',stats.flareInterval,()=>{for(const e of effects)if(e.enemy&&isRound(e))e.life=0;for(const a of actors)if(a.hostile&&a.type==='drone'&&!a.dead){blast(a,8);a.dead=true}blast(p,90,'flare');emit('ability',{cue:'flare',text:'干扰弹 / 敌方弹幕已清空'})})
     periodic('cloak',stats.cloakInterval,()=>{S.cloak=stats.cloakDuration;emit('ability',{cue:'cloak',text:'光学隐形 / 敌人失去锁定'})})
-    if(!solo())periodic('ground',stats.groundInterval,()=>{const pos=landPos(p,70);if(!pos)return false;actors.push({...pos,type:'support',model:'support',ground:true,hostile:false,yaw:p.yaw,life:stats.groundDuration,shot:0,hp:1,maxHp:1});emit('support',{text:'地面支援已部署'})})
+    periodic('ground',stats.groundInterval,()=>{const pos=landPos(p,70);if(!pos)return false;actors.push({...pos,type:'support',model:'support',ground:true,hostile:false,yaw:p.yaw,life:stats.groundDuration,shot:0,hp:1,maxHp:1});emit('support',{text:'地面支援已部署'})})
   }
   function serviceSquad(a,dt,aircraft){
     if(a.heal){
@@ -573,9 +467,9 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     a.launchClock=(a.launchClock??a.launch)-dt
     if(a.launchClock>0)return
     a.launchClock=2
-    if(liveCount()>=MAX_ENEMIES||aircraft.filter(jet=>jet.sourceId===a.id&&isHostile(jet)).length>=a.capacity)return
-    const fighter=spawn('fighter',{bearing:a.yaw+(a.id%2?.65:-.65),distance:a.hitRadius+18,source:a})
-    if(fighter){a.launchClock=a.launch;actors.push(fighter);aircraft.push(fighter)}
+    if(mobileCount()>=rules.cap||aircraft.filter(jet=>jet.sourceId===a.id&&isHostile(jet)).length>=a.capacity)return
+    const fighter=launch(a,'fighter')
+    if(fighter){a.launchClock=a.launch/rules.pace;aircraft.push(fighter)}
   }
   function sweep(a,growth,muzzle,target){
     const wide=a.ground||a.marine
@@ -589,11 +483,11 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   function launchMissiles(a,growth,muzzle,target){
     const mode=a.missiles
     if((mode==='barrage'||mode==='combined')&&a.rocket<=0){
-      const before=enemyRounds
+
       const count=Math.min(9,3+growth.volley),range=420+35*(growth.detection-1)
       if(enemyRounds<MAX_ENEMY_ROUNDS)sound('missile-launch',muzzle,.85)
       for(let i=0;i<count;i++)projectile(muzzle,target,{enemy:true,kind:'missile',homing:false,speed:150*growth.projectile,damage:6,range,life:6,offset:(i-(count-1)/2)*.15})
-      if(a.priority&&a.type==='bomber'&&S.mission&&enemyRounds>before)S.mission.salvos++
+
       a.rocket=a.type==='bomber'?9:7/growth.cadence
     }
     if(!mode||mode==='barrage'||a.sam>0)return
@@ -640,7 +534,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       desired=bearingTo(a,{x:tx,y:ty});if(horizontal(a,target)<58)desired+=side*.9
       if(a.zone&&horizontal(a,a.zone)>a.zone.radius*.95)desired=bearingTo(a,a.zone)
     }
-    const speed=a.speed*growth.move*(a.ace&&a.age%6<1.6?1.8:1)
+    const speed=a.speed*growth.move
     if(a.marine){
       a.yaw+=Math.sin(a.age*.14+a.id)*dt*.13
       const {x,y}=atDistance(a,a.yaw,speed*dt)
@@ -662,7 +556,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     if(air(a)){
       const radius=a.hitRadius??(a.type==='drone'?13:a.type==='tank'?17:15)
       if(dist(a,p)>=radius)return
-      if(a.type==='drone'){damage(a.contact,a);kill(a,false);return}
+      if(a.type==='drone'){damage(a.contact*rules.damage,a);kill(a,false);return}
     }else{
       if(p.z<a.z-5||p.z>a.z+a.height)return
       if(a.marine){
@@ -671,37 +565,27 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
         if(((dx*sn-dy*cs)/length)**2+((dx*cs+dy*sn)/width)**2>=1)return
       }else if(horizontal(p,a)>=a.hitRadius)return
     }
-    const got=damage(a.contact,a);a.collision=1
+    const got=damage(a.contact*rules.damage,a);a.collision=1
     if(got&&air(a))hit(a,2,false)
   }
   function stepHostiles(dt,p){
     const groups=actors.filter(isHostile),aircraft=groups.filter(air)
-    S.detected=false;S.locked=false
+    S.detected=false;S.locked=false;S.tracking=0
     const relay=groups.find(a=>a.relay),command=groups.find(a=>a.command)
-    const asset=actors.find(a=>a.protected&&!a.dead)
-    const drop=actors.find(a=>a.type==='drop')
     const visibility=weather==='fog'?.62:weather==='storm'?.85:1
     const target=cloaked()?(livingWings()[0]||null):p
     for(const a of groups){
       if(a.dead||S.over||offers.length)continue
-      if(!a.priority&&(a.zone||a.ground)&&horizontal(p,a.zone??a)>1750){a.dead=true;continue}
-      if(!a.priority&&!a.raider&&!a.racer&&!a.zone&&!a.ground&&horizontal(p,a)>(a.marine?1500:1050)){
-        const found=spawn(a.type,{replacing:a})
-        if(found)Object.assign(a,found,{id:a.id,hp:a.hp,maxHp:a.maxHp,sourceId:a.sourceId,launchClock:a.launchClock,beam:null})
-        continue
-      }
+      if(a.takeoff){taxi(a,dt,(x,y)=>scene.groundAt(x,y));continue}
       a.age+=dt
       for(const clock of ['shot','sam','rocket','laserClock'])a[clock]=(a[clock]??0)-dt
       a.collision=Math.max(0,a.collision-dt)
-      const growth=enemyGrowth(a.grade,S.elapsed)
+      const growth=enemyGrowth(a.grade,S.elapsed,rules)
       if(command&&command!==a&&!command.dead&&horizontal(command,a)<command.command){growth.move*=1.15;growth.cadence*=1.3}
-      if(a.ace)growth.cadence*=1.5
-      if(a.racer&&drop){
-        a.yaw=bearingTo(a,drop);Object.assign(a,atDistance(a,a.yaw,dt*34));continue
-      }
+      growth.cadence*=rules.pace
       const linked=relay&&!relay.dead&&relay!==a&&horizontal(a,relay)<relay.relay
       const inZone=linked||!a.zone||horizontal(p,a.zone)<=a.zone.radius
-      const acquired=a.raider&&asset?asset:inZone&&(!a.occluded||linked)?target:null
+      const acquired=inZone&&(!a.occluded||linked)?target:null
       moveEnemy(a,acquired,p,growth,dt,aircraft)
       a.submerged=a.type==='sub'&&a.age%14>=6
       if(a.submerged)continue
@@ -710,7 +594,8 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       serviceSquad(a,dt,aircraft)
       const range=(a.marine?620:a.ground?575:335)*growth.detection*(linked?1.3:1)*visibility
       const aim=acquired&&dist(a,acquired)<range&&a.type!=='drone'&&clearSight(scene,hitCenter(a),acquired)?acquired:null
-      if(aim===p){
+      if(acquired===p&&air(a)&&dist(a,p)<range&&!a.occluded&&a.type!=='cargo')S.tracking++
+      if(aim===p&&(a.damage||a.missiles||a.laser||a.relay||a.pulse)){
         S.detected=true
         if((a.damage||a.missiles||a.laser)&&(a.marine||a.ground||Math.abs(angle(bearingTo(a,p)-a.yaw))<.4))S.locked=true
       }
@@ -729,7 +614,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const p=scene.telemetry
     updateInterference(p)
     tickOperations(dt,p)
-    lightning=Math.max(0,lightning-dt);S.boostSupply=Math.max(0,S.boostSupply-dt)
+    lightning=Math.max(0,lightning-dt);
     S.heat=Math.max(0,S.heat-dt*(S.hot?34:S.firing?4:24))
     if(S.hot&&S.heat<=35)S.hot=false
     for(const part in S.parts){
@@ -774,18 +659,12 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       if(e.range!==undefined)e.range-=travel*e.speed
       if(e.z<scene.groundAt(e.x,e.y)){e.life=0;blast(e,e.kind==='missile'?13:4);if(e.kind!=='bullet')sound('explosion',e,.7);continue}
       const prev={x:e.px,y:e.py,z:e.pz},r=e.kind==='bullet'?8:11
-      if(e.enemy){if(segment(p,prev,e)<r){damage(e.damage,{x:p.x-e.vx,y:p.y-e.vy});e.life=0;blast(e,e.kind==='missile'?13:3)}else{const ally=actors.find(a=>!a.dead&&(a.type==='ally'||a.protected)&&segment(a,prev,e)<(a.marine?42:a.protected?17:10));if(ally){allyDamage(ally,e.damage);e.life=0;blast(e,e.kind==='missile'?13:3)}}}
+      if(e.enemy){if(segment(p,prev,e)<r){damage(e.damage*rules.damage,{x:p.x-e.vx,y:p.y-e.vy});e.life=0;blast(e,e.kind==='missile'?13:3)}else{const ally=actors.find(a=>!a.dead&&(a.type==='ally')&&segment(a,prev,e)<(a.marine?42:a.protected?17:10));if(ally){allyDamage(ally,e.damage);e.life=0;blast(e,e.kind==='missile'?13:3)}}}
       else for(const a of actors)if(isHostile(a)&&!a.submerged&&segment(hitCenter(a),prev,e)<(a.hitRadius??r+2)){hit(a,e.damage,e.canCrit!==false);e.life=0;if(e.kind!=='bullet')blast(e,16);break}
       if(e.life>0&&e.range<=1e-6){e.life=0;blast(e,17);emit('detonate',{kind:e.kind,reason:'range',x:e.x,y:e.y,z:e.z})}
       if(S.over||offers.length)break
     }
     actors=actors.filter(a=>!a.dead);effects=effects.filter(e=>e.life>0)
-    if(!S.over&&!offers.length){
-      if(nextWave||checkWave()){
-        nextWave-=dt
-        if(nextWave<=0){S.wave++;makeWave()}
-      }else if(!S.mission)reinforcements(dt)
-    }
     instruments(dt,p);sync()
   }
   S={active:false,over:false,hp:PLAYER_MAX_HP,shield:0,score:0,kills:0,wave:1,level:1,xp:0,elapsed:0,ammo:60,cloak:0}
@@ -794,7 +673,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     cycleWing(){if(S.active&&!S.over&&!offers.length)S.wingMode=(S.wingMode+1)%wingModes.length},
     get runId(){return runId},
     setFiring(v){manualFire=!!v;updateFiring()},
-    get state(){const wings=livingWings(),waiting=wingSlots.filter(s=>!s.actor||s.actor.dead).map(s=>Math.max(0,s.revive));return{...S,parts:{...S.parts},mission:S.mission?{...S.mission}:null,radarRange:Math.round(stats.radarRange*altitudeFactor(scene.telemetry)*(weather==='fog'?.65:1)*(S.ew?.55:1)),shield:shieldAvailable(),cloak:cloaked()?S.cloak:0,jammed:!!jammer,suppressed:[...suppressed],best,enemies:actors.filter(a=>a.hostile&&!a.dead).length,selecting:offers.length>0,choices:offers.map(id=>({...upgradeById[id],rank:(ranks[id]||0)+1})),pending,refreshesRemaining:offers.length?refreshes:0,ranks:{...ranks},stats:{...stats},xpNext:xpRequired(S.level),timers:{...timers},ally:wings[0]?{hp:wings[0].hp,maxHp:wings[0].maxHp}:null,allies:wingSlots.map((s,i)=>({slot:i,hp:s.actor&&!s.actor.dead?s.actor.hp:0,maxHp:stats.wingHp,revive:Math.max(0,s.revive)})),allyRevive:waiting.length?Math.min(...waiting):0,unlocked:unlockedTypes(S.level)}},
+    get state(){const wings=livingWings(),waiting=wingSlots.filter(s=>!s.actor||s.actor.dead).map(s=>Math.max(0,s.revive));return{...S,parts:{...S.parts},baseHp:hq()?.hp??0,baseMax:rules.hp,radarRange:Math.round(stats.radarRange*altitudeFactor(scene.telemetry)*(weather==='fog'?.65:1)*(S.ew?.55:1)),shield:shieldAvailable(),cloak:cloaked()?S.cloak:0,jammed:!!jammer,suppressed:[...suppressed],best,enemies:actors.filter(a=>a.hostile&&!a.dead).length,selecting:offers.length>0,choices:offers.map(id=>({...upgradeById[id],rank:(ranks[id]||0)+1})),pending,refreshesRemaining:offers.length?refreshes:0,ranks:{...ranks},stats:{...stats},xpNext:xpRequired(S.level),timers:{...timers},ally:wings[0]?{hp:wings[0].hp,maxHp:wings[0].maxHp}:null,allies:wingSlots.map((s,i)=>({slot:i,hp:s.actor&&!s.actor.dead?s.actor.hp:0,maxHp:stats.wingHp,revive:Math.max(0,s.revive)})),allyRevive:waiting.length?Math.min(...waiting):0,unlocked:Object.keys(SPAWN_UNLOCKS).filter(id=>SPAWN_UNLOCKS[id]<=S.wave)}},
     get targets(){return actors},get effects(){return effects},
   }
 }

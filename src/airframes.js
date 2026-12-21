@@ -28,6 +28,12 @@ export function refineJet(slices){
       set(9,y,3,3);set(9,y,2,y===26?6:y===34?18:4)
       if(y>27&&y<35)set(8,y,3,2)
     }
+    // Flush fastening strips and cooling slots on each original wing.
+    for(let i=0;i<4;i++){
+      set(8+i,27+i,5,i===3?8:6)
+      set(6,25+i*2,6,i===0?7:3)
+    }
+    set(15,31,5,side<0?21:37)
     // Root of the swept fins and ribbed engine collars.
     for(let y=35;y<=41;y++){
       set(4,y,7,3)

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs')
-const {chromium}=require('C:/Users/192837465/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
+const {chromium}=require(require('node:os').homedir()+'/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')
 const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=__dirname+'/../artifacts',checks=[],visuals=[],errors=[]
 let browser
 ;(async()=>{
@@ -37,7 +37,7 @@ let browser
     assert.equal(await p.locator(".upgrade-card strong").count(),3)
     await p.screenshot({path:out+`/refresh-${size.width}x${size.height}.png`})
     const chosen=(await ids())[1];await p.locator('.upgrade-card').nth(1).click();assert.equal(await p.evaluate(id=>flightLab.combat.state.ranks[id],chosen),1);assert.equal(await p.locator('#upgrade-screen').isVisible(),false)
-    await p.evaluate(()=>{const f=flightLab;f.params.view='cockpit';f.scene.setParams(f.params);for(let i=0;i<100;i++)f.combat.step(.05);f.combat.damage(99999)})
+    await p.evaluate(()=>{const f=flightLab;f.params.view='cockpit';f.scene.setParams(f.params);for(let i=0;i<110;i++)f.combat.step(.05);f.combat.damage(99999)})
     await p.locator('#restart').click();assert.equal(await p.evaluate(()=>flightLab.params.view),'chase');assert.equal(await p.locator('#view-label').textContent(),'追尾')
     await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now())+50))
     await p.locator('#flame').evaluate(el=>el.style.visibility='hidden')
