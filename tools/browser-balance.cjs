@@ -7,18 +7,18 @@ let browser
   for(const mobile of [false,true]){
     const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:800},isMobile:mobile,hasTouch:mobile})
     page.on('pageerror',e=>errors.push(e.message));await page.clock.install()
-    const url=new URL(base);url.searchParams.set('inspect','');url.searchParams.set('v','2.4.0')
+    const url=new URL(base);url.searchParams.set('inspect','');url.searchParams.set('v','2.4.1')
     let ready=false,lastError
     for(let attempt=0;attempt<3;attempt++)try{
       const response=await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:20000})
       assert.equal(response.status(),200);await page.waitForFunction(()=>!!window.flightLab,{},{timeout:15000});ready=true;break
     }catch(e){lastError=e;console.log(`Connection retry ${attempt+1}: ${e.message.split('\n')[0]}`)}
     if(!ready)throw lastError
-    assert.match(await page.locator('script[type=module]').getAttribute('src'),/v=2\.4\.0/)
+    assert.match(await page.locator('script[type=module]').getAttribute('src'),/v=2\.4\.1/)
     await page.locator('#combat-toggle').click();assert.equal(await page.evaluate(()=>flightLab.params.view),'chase')
-    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+50))
+    await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+2000))
     const result=await page.evaluate(async()=>{
-      const {createCombat,ENEMIES}=await import('./src/combat.js?v=2.4.0'),scene=flightLab.scene
+      const {createCombat,ENEMIES}=await import('./src/combat.js?v=2.4.1'),scene=flightLab.scene
       const c=createCombat(scene,()=>{},()=>.001,{autoFire:false});c.start()
       const base=c.targets[0],lead=c.targets[1]
       let maxTanks=0,waves=0
@@ -32,7 +32,7 @@ let browser
         if(c.state.wave>waves+1){
           waves++
           if(!c.targets.includes(base)||!c.targets.includes(lead))throw Error('Existing units were replaced')
-          if(c.targets.filter(a=>a.hostile&&!a.ground).length>8)throw Error('Easy unit limit exceeded')
+          if(c.targets.filter(a=>a.hostile&&!a.ground&&!a.marine).length>8||c.targets.filter(a=>a.marine).length>4)throw Error('Easy unit limit exceeded')
           maxTanks=Math.max(maxTanks,c.targets.filter(a=>a.type==='tank').length)
           if(waves%2===0&&waves<60){c.awardXP(c.state.xpNext-c.state.xp);c.chooseUpgrade('rapid')}
         }
@@ -55,6 +55,6 @@ let browser
     results.push({mobile,...result});await page.close()
   }
   assert.deepEqual(errors,[])
-  const report={version:'2.4.0',date:new Date().toISOString(),site:base,passed:true,checks:['Desktop and phone served modules: 30 levels and 60 waves each, same headquarters and opening fighter persist, at most eight mobile enemies','Actual grade 1/7/13/19/25 cannon volleys contain 1/2/4/5/7 bullets with unchanged 8 damage; measured flight and projectile speeds increase'],results,errors}
+  const report={version:'2.4.1',date:new Date().toISOString(),site:base,passed:true,checks:['Desktop and phone served modules: 30 levels and 60 waves each, same headquarters and opening fighter persist, at most eight aircraft and four ships','Actual grade 1/7/13/19/25 cannon volleys contain 1/2/4/5/7 bullets with unchanged 8 damage; measured flight and projectile speeds increase'],results,errors}
   fs.writeFileSync(process.env.ISLAND_REPORT||__dirname+'/../artifacts/balance-browser-validation.json',JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));await browser.close()
 })().catch(async e=>{console.error(e);await browser?.close();process.exitCode=1})

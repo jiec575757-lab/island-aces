@@ -15,7 +15,7 @@ const fixture=(variant,autoFire=false)=>{
   const real=['easy','normal','hard'].includes(variant)
   c.start(real?variant:'hard')
   if(!real){c.targets.shift();c.targets.push({...c.targets[0],id:99})}
-  const shot=(a,enemy=false)=>{c.effects.push({kind:'bullet',enemy,x:a.x,y:a.y,z:a.z+(a.height||0)*.4,vx:0,vy:0,vz:0,damage:999,life:2});tick()
+  const shot=(a,enemy=false)=>{c.effects.push({kind:'bullet',enemy,x:a.x,y:a.y,z:a.z+(a.height||0)*.4,vx:0,vy:0,vz:0,damage:a.hp,life:2});tick()
     while(c.state.selecting)assert.ok(c.chooseUpgrade(c.state.choices[0].id))}
   return {c,scene,p,events,park,tick,shot,get flight(){return flight}}
 }
@@ -71,7 +71,7 @@ for(const [difficulty,rule] of Object.entries(difficulties)){
   for(let k=0;k<600&&c.state.wave===1;k++)tick()
   assert.equal(c.state.wave,2);tick(84)
   assert.ok(c.targets.includes(first)&&first.hp===1.5&&first.x===1800+first.id)
-  assert.ok(c.targets.includes(base)&&c.targets.length===rule.initial+rule.batch+2,JSON.stringify([difficulty,c.state.elapsed,c.state.hp,c.targets.map(a=>[a.type,a.x,a.z,a.takeoff?.time])]))
+  assert.ok(c.targets.includes(base)&&c.targets.length===rule.initial+rule.batch+3,JSON.stringify([difficulty,c.state.elapsed,c.state.hp,c.targets.map(a=>[a.type,a.x,a.z,a.takeoff?.time])]))
   const satellite=c.targets.find(a=>a.type==='base')
   assert.ok(satellite&&Math.hypot(satellite.x-base.x,satellite.y-base.y)<400)
   assert.ok(events.filter(e=>e.type==='spawn').every(e=>e.detail&&e.name))

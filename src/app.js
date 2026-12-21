@@ -1,13 +1,13 @@
 import { partNames, radarVisible, wingModes } from './sortie.js'
-import { difficulties } from './siege.js'
+import { difficulties, fleet } from './siege.js?v=2.4.1'
 import { preview, drawContact } from './upgrade-preview.js'
-import { createScene, DEFAULT_PARAMS } from './scene.js?v=2.4.0'
+import { createScene, DEFAULT_PARAMS } from './scene.js?v=2.4.1'
 import { createFlameLayer } from './flame-layer.js'
-import { createCombat } from './combat.js?v=2.4.0'
-import { upgradeById } from './upgrades.js?v=2.4.0'
-import { createPixelHud } from './pixel-hud.js?v=2.4.0'
+import { createCombat } from './combat.js?v=2.4.1'
+import { upgradeById } from './upgrades.js?v=2.4.1'
+import { createPixelHud } from './pixel-hud.js?v=2.4.1'
 import { createMobileControls } from './mobile-controls.js?v=1.6.3'
-import { createFlightAudio } from './flight-audio.js?v=2.4.0'
+import { createFlightAudio } from './flight-audio.js?v=2.4.1'
 import { createWeather } from './weather.js?v=1.6.3'
 import { createFlightStick } from './flight-stick.js?v=1.6.3'
 import { createFlightLifecycle } from './flight-lifecycle.js'
@@ -348,7 +348,7 @@ const difficulty=$('difficulty')
 try{const saved=localStorage.getItem('aces-strength');if(difficulties[saved])difficulty.value=saved}catch{}
 function showDifficulty(){
   const d=difficulties[difficulty.value]
-  $('difficulty-info').textContent='总基地 '+d.hp+' HP · 开局 '+d.initial+' 架 · 每 '+d.interval+' 秒增援，机舰上限 '+d.cap+' · 受伤倍率 '+Math.round(d.damage*100)+'%'
+  $('difficulty-info').textContent='总基地 '+d.hp+' HP · 开局 '+d.initial+' 架 · 每 '+d.interval+' 秒增援 · 最多 '+d.cap+' 架敌机、'+fleet.types.length+' 艘舰船 · 受伤倍率 '+Math.round(d.damage*100)+'%'
 }
 showDifficulty()
 difficulty.addEventListener('change',()=>{showDifficulty();try{localStorage.setItem('aces-strength',difficulty.value)}catch{}})

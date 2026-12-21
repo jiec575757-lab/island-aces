@@ -42,7 +42,11 @@ for i,key in stable(enemy_keys,stats['ENEMIES']):
     e=stats['ENEMIES'][key]
     lvl=stats['SPAWN_UNLOCKS'].get(key,1)
     rule,art,links=enemies[i-1] if i<=len(enemies) else ('','','')
-    if key=='hq':rule+=' 轻松、标准、挑战分别有 300、450、600 点生命。'
+    if key=='hq':
+        rule+=' '+'，'.join(f"{r['name']} {r['hp']} 生命、每 {r['interval']} 秒增援一次" for r in stats['difficulties'].values())+'。'
+    if e.get('marine'):
+        fleet=stats['fleet']
+        rule+=f" 在总基地周围 {fleet['inner']} 至 {fleet['outer']} 米的海面出动，独立于战机编队。"
     if e.get('jamRadius'):rule+=f" 干扰半径 {e['jamRadius']} 米。"
     if e.get('scale') and e['scale']!=1:art+=f" 机体比例 {e['scale']} 倍。" 
     if 'heal' in e:rule+=f" {e['healRadius']} 米内每秒修复 {e['heal']} 点。"

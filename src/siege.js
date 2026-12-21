@@ -1,13 +1,14 @@
 // Campaign balance. Reinforcements add to the same battlefield throughout the sortie.
 export const difficulties={
-  easy:{name:'轻松',hp:300,initial:2,interval:28,batch:2,cap:8,damage:.5,pace:.72,growth:.3,grace:5},
-  normal:{name:'标准',hp:450,initial:3,interval:22,batch:3,cap:12,damage:.75,pace:.86,growth:.55,grace:4},
-  hard:{name:'挑战',hp:600,initial:4,interval:16,batch:4,cap:18,damage:1,pace:1,growth:1,grace:1.8}
+  easy:{name:'轻松',hp:1200,initial:2,interval:8,batch:2,cap:8,damage:.5,pace:.72,growth:.3,grace:5},
+  normal:{name:'标准',hp:1800,initial:3,interval:7,batch:3,cap:12,damage:.75,pace:.86,growth:.55,grace:4},
+  hard:{name:'挑战',hp:2400,initial:4,interval:6,batch:4,cap:18,damage:1,pace:1,growth:1,grace:1.8}
 }
 export const headquarters={name:'敌方总基地',model:'hq',type:'hq',ground:true,elite:true,priority:true,
   speed:0,damage:0,contact:12,xp:0,hitRadius:58,height:64,muzzle:35}
 export const satelliteTypes=['base','base3','base2','base4','base5','jammer']
-export const formations=['fighter','fast','striker','tank','hunter','drone','heli','cargo','gunboat','ew','stealth','bomber','awacs','command','sub','warship','carrier']
+export const formations=['fighter','fast','striker','tank','hunter','drone','heli','cargo','ew','stealth','bomber','awacs','command']
+export const fleet={first:2,period:3,types:['gunboat','warship','carrier','sub'],inner:240,outer:480}
 export const traits={
   hq:'双跑道生产敌机，摧毁即胜利',
   fighter:'近距机炮，绕后追击',fast:'高速截击，擅长逼近',tank:'重装耐打，碰撞伤害高',

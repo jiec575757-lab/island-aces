@@ -1,7 +1,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
-game=next(root.glob('*2.4.html')).as_uri()+'?inspect'
+game=next(root.glob('*2.4.1.html')).as_uri()+'?inspect'
 errors=[]
 with sync_playwright() as pw:
  b=pw.chromium.launch(channel='chrome',headless=True)
@@ -39,7 +39,7 @@ with sync_playwright() as pw:
   assert p.evaluate('flightLab.combat.state.countdown')==time
   p.keyboard.press('p')
   p.evaluate("""()=>{const c=flightLab.combat,t=c.targets.find(a=>a.type==='hq')
-    c.effects.push({kind:'bullet',enemy:false,x:t.x,y:t.y,z:t.z+24,vx:0,vy:0,vz:0,damage:999,life:2})
+    c.effects.push({kind:'bullet',enemy:false,x:t.x,y:t.y,z:t.z+24,vx:0,vy:0,vz:0,damage:t.maxHp,life:2})
     c.step(.02)}""")
   p.clock.run_for(80)
   assert '胜利' in p.inner_text('#result-screen h1')
@@ -50,7 +50,7 @@ with sync_playwright() as pw:
   p.select_option('#difficulty',value='hard')
   p.locator('#settings-close').click()
   p.locator('#combat-toggle').click()
-  assert p.evaluate("flightLab.combat.state.baseHp")==600
+  assert p.evaluate("flightLab.combat.state.baseHp")==2400
   print(w,'runway, notices, heat and tracking, pause, victory, difficulty OK',errors)
   p.close()
  p=b.new_page()

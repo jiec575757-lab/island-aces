@@ -23,7 +23,7 @@ checks.push('Filled surfaces receive directional light and perspective depth occ
 const p={x:0,y:0,z:110,yaw:0,pitch:0,roll:0,speed:0},events=[]
 const scene={get telemetry(){return {...p}},groundAt(){return 0},isLand(x){return x<60},restart(){},setCombat(){},setCombatFlight(){}}
 const combat=createCombat(scene,(type,data)=>events.push({type,...data}),()=>.99,{autoFire:false}),step=n=>{for(let i=0;i<n;i++)combat.step(.02)}
-combat.start();combat.targets.forEach(a=>Object.assign(a,{x:-600,y:0,speed:0,shot:999,sam:999}))
+combat.start();combat.targets.filter(a=>!a.ground).forEach(a=>Object.assign(a,{x:-600,y:0,speed:0,shot:999,sam:999}))
 for(const enemy of [false,true]){
   combat.effects.push({kind:'missile',enemy,x:240,y:120,z:140,px:240,py:120,pz:140,vx:100,vy:0,vz:0,speed:100,damage:7,life:.03,maxLife:6})
   step(2)
@@ -59,4 +59,37 @@ combat.targets.filter(a=>a!==ship).forEach(a=>Object.assign(a,{x:650,y:200,shot:
 combat.effects.push({kind:'bullet',enemy:false,x:ship.x,y:ship.y,z:12,px:ship.x,py:ship.y,pz:12,vx:0,vy:0,vz:0,damage:100,life:1,maxLife:1})
 step(1);assert.ok(ship.dead,'Naval hull accepts player fire');assert.ok(combat.state.kills>0);assert.ok(combat.state.xp>0||combat.state.selecting)
 checks.push('All three ships spawn, patrol and fire at sea level; destroyer launches homing SAMs, accepts hull hits and grants XP')
+import {createScene,DEFAULT_PARAMS} from '../src/scene.js'
+const world=createScene({...DEFAULT_PARAMS,intro:false})
+world.resize(427,267)
+for(const [mode,delay,health] of [['easy',8,1200],['normal',7,1800],['hard',6,2400]]){
+  const ships=[]
+  const battle=createCombat(world,(kind,event)=>{
+    if(kind!=='spawn'||!ENEMIES[event.type]?.marine)return
+    const ship=battle.targets.at(-1),base=battle.targets[0]
+    const radius=Math.hypot(ship.x-base.x,ship.y-base.y)
+    assert.ok(radius>=239.99&&radius<=480.01&&!world.isLand(ship.x,ship.y))
+    assert.equal(ship.sourceId,base.id)
+    ships.push([ship.type,battle.state.wave,Math.round(radius)])
+  },()=>.001,{autoFire:false})
+  battle.start(mode)
+  assert.equal(battle.state.baseHp,health)
+  for(let step=0;step<delay*20*12&&battle.state.wave<12;step++){
+    for(const a of battle.targets){
+      a.shot=a.sam=a.laserClock=a.rocket=999
+      if(a.hostile&&!a.ground&&!a.marine&&!a.takeoff){a.speed=0;a.x=2500+a.id}
+    }
+    battle.step(.05)
+    if(battle.state.wave===2)assert.ok(battle.state.elapsed>=delay-.001)
+  }
+  console.log(mode,ships,battle.state.satellites,battle.state.elapsed)
+  assert.deepEqual(ships.map(([type,w])=>[type,w]),[['gunboat',2],['warship',5],['carrier',8],['sub',11]])
+  assert.equal(battle.state.wave,12)
+  assert.equal(battle.state.satellites,6)
+  assert.deepEqual(battle.targets.filter(a=>a.ground&&a.type!=='hq').map(a=>a.maxHp),[36,222,96,126,360,234])
+  assert.ok(battle.targets.filter(a=>a.hostile&&!a.marine&&!a.ground).length==={easy:8,normal:12,hard:18}[mode])
+  assert.ok(Math.abs(battle.state.elapsed-11*delay)<.051)
+  battle.stop()
+}
+checks.push('On the live island terrain all four ship types spawn near HQ, even with occupied runways and full aircraft slots')
 const report={version:'1.8.0',passed:true,checks};await writeFile(new URL('../artifacts/geometry-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))

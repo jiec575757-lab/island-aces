@@ -1,5 +1,5 @@
 import { clearSight, wingModes, incoming, impactPart } from './sortie.js'
-import { difficulties, headquarters, satelliteTypes, formations, runway, taxi, traits } from './siege.js'
+import { difficulties, headquarters, satelliteTypes, formations, fleet, runway, taxi, traits } from './siege.js?v=2.4.1'
 import { UPGRADES, upgradeById, deriveStats, xpRequired, PLAYER_MAX_HP, WING_SHARE } from './upgrades.js?v=2.4.0'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), angle=a=>a-Math.PI*2*Math.round(a/(Math.PI*2))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
@@ -11,15 +11,15 @@ export const ENEMIES={
   striker:{name:'火箭突击机',hp:7,speed:65,damage:8,contact:18,xp:22,scale:1,elite:true,model:'striker',missiles:'straight'},
   hunter:{name:'猎手精英',hp:9,speed:63,damage:10,contact:18,xp:25,scale:1,elite:true,model:'hunter',missiles:'homing'},
   drone:{name:'自爆无人机',hp:2,speed:96,damage:16,contact:16,xp:16,scale:.7,elite:true,model:'drone'},
-  base:{name:'一级防空基地',hp:12,speed:0,damage:4,contact:18,xp:32,elite:true,model:'base',ground:true,hitRadius:24,height:31,muzzle:18,healRadius:165,heal:1.2},
+  base:{name:'一级防空基地',hp:36,speed:0,damage:4,contact:18,xp:32,elite:true,model:'base',ground:true,hitRadius:24,height:31,muzzle:18,healRadius:165,heal:1.2},
   gunboat:{name:'海狼巡洋舰',hp:28,speed:42,damage:4,contact:28,xp:42,elite:true,model:'gunboat',marine:true,hitRadius:28,height:26,muzzle:14,water:[30,11]},
-  base2:{name:'二级火箭基地',hp:32,speed:0,damage:4,contact:28,xp:52,elite:true,model:'base2',ground:true,hitRadius:28,height:35,muzzle:19,healRadius:170,heal:1.4,missiles:'barrage'},
+  base2:{name:'二级火箭基地',hp:96,speed:0,damage:4,contact:28,xp:52,elite:true,model:'base2',ground:true,hitRadius:28,height:35,muzzle:19,healRadius:170,heal:1.4,missiles:'barrage'},
   warship:{name:'苍礁驱逐舰',hp:68,speed:22,damage:5,contact:38,xp:84,elite:true,model:'warship',marine:true,hitRadius:43,height:35,muzzle:19,water:[51,16],missiles:'salvo'},
-  base3:{name:'三级机库基地',hp:74,speed:0,damage:4,contact:38,xp:94,elite:true,model:'base3',ground:true,hitRadius:36,height:38,muzzle:21,healRadius:190,heal:1.6,launch:12,capacity:3,missiles:'homing'},
-  base4:{name:'四级激光基地',hp:42,speed:0,damage:4,contact:28,xp:88,elite:true,model:'base4',ground:true,hitRadius:31,height:40,muzzle:23,healRadius:180,heal:1.5,laser:true},
-  carrier:{name:'远洋航空母舰',hp:150,speed:14,damage:3,contact:46,xp:150,elite:true,model:'carrier',marine:true,hitRadius:61,height:31,muzzle:16,water:[65,24],healRadius:235,heal:2,launch:9,capacity:4},
-  base5:{name:'五级要塞基地',hp:120,speed:0,damage:5,contact:42,xp:165,elite:true,model:'base5',ground:true,hitRadius:43,height:49,muzzle:27,healRadius:225,heal:2,launch:10,capacity:4,missiles:'combined',laser:true},
-  jammer:{name:'电磁雷达基地',hp:78,speed:0,damage:4,contact:34,xp:155,elite:true,model:'jammer',ground:true,hitRadius:34,height:49,muzzle:19,jamRadius:330},
+  base3:{name:'三级机库基地',hp:222,speed:0,damage:4,contact:38,xp:94,elite:true,model:'base3',ground:true,hitRadius:36,height:38,muzzle:21,healRadius:190,heal:1.6,launch:6,capacity:3,missiles:'homing'},
+  base4:{name:'四级激光基地',hp:126,speed:0,damage:4,contact:28,xp:88,elite:true,model:'base4',ground:true,hitRadius:31,height:40,muzzle:23,healRadius:180,heal:1.5,laser:true},
+  carrier:{name:'远洋航空母舰',hp:150,speed:14,damage:3,contact:46,xp:150,elite:true,model:'carrier',marine:true,hitRadius:61,height:31,muzzle:16,water:[65,24],healRadius:235,heal:2,launch:5,capacity:4},
+  base5:{name:'五级要塞基地',hp:360,speed:0,damage:5,contact:42,xp:165,elite:true,model:'base5',ground:true,hitRadius:43,height:49,muzzle:27,healRadius:225,heal:2,launch:5,capacity:4,missiles:'combined',laser:true},
+  jammer:{name:'电磁雷达基地',hp:234,speed:0,damage:4,contact:34,xp:155,elite:true,model:'jammer',ground:true,hitRadius:34,height:49,muzzle:19,jamRadius:330},
   awacs:{name:'空中预警机',hp:16,speed:47,damage:0,contact:15,xp:45,scale:1,elite:true,model:'awacs',relay:520,hitRadius:16},
   bomber:{name:'重型轰炸机',hp:22,speed:53,damage:0,contact:22,xp:52,scale:1,elite:true,model:'bomber',missiles:'barrage',hitRadius:17},
   ew:{name:'电子战飞机',hp:11,speed:74,damage:5,contact:14,xp:38,scale:1,elite:true,model:'ew',pulse:400},
@@ -30,8 +30,8 @@ export const ENEMIES={
   sub:{name:'潜艇',hp:36,speed:16,damage:0,contact:18,xp:86,model:'sub',elite:true,marine:true,water:[33,10],hitRadius:23,height:17,muzzle:12,missiles:'homing'},
 }
 
-export const SPAWN_UNLOCKS=Object.fromEntries([...formations.map((id,i)=>[id,i+1]),...satelliteTypes.map((id,i)=>[id,2*i+2])])
-export const ENEMY_LIMITS={tank:3,base:2,base2:2,base3:1,base4:1,carrier:1,base5:1,jammer:1,awacs:1,bomber:2,ew:1,command:1,cargo:1,sub:1,stealth:2,heli:2}
+export const SPAWN_UNLOCKS=Object.fromEntries([...formations.map((id,i)=>[id,i+1]),...fleet.types.map((id,i)=>[id,fleet.first+i*fleet.period]),...satelliteTypes.map((id,i)=>[id,2*i+2])])
+export const ENEMY_LIMITS={gunboat:1,warship:1,tank:3,base:2,base2:2,base3:1,base4:1,carrier:1,base5:1,jammer:1,awacs:1,bomber:2,ew:1,command:1,cargo:1,sub:1,stealth:2,heli:2}
 const atDistance=(p,bearing,distance)=>({x:p.x+Math.sin(bearing)*distance,y:p.y-Math.cos(bearing)*distance})
 const horizontal=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const altitudeFactor=p=>clamp(1+((p.z??110)-110)*.0018,.84,1.32)
@@ -134,10 +134,22 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     for(const ahead of [-length,0,length])for(const side of [-beam,0,beam])if(scene.isLand(x+sn*ahead+cs*side,y-cs*ahead+sn*side))return false
     return true
   }
-  function seaPos(p,min,bearing,def){
-    for(let i=0;i<180;i++){
-      const a=bearing+i*2.399,d=min+(i%12)*35,x=p.x+Math.sin(a)*d,y=p.y-Math.cos(a)*d
-      if(clearWater(x,y,def.water,a)&&!actors.some(v=>v.marine&&!v.dead&&horizontal(v,{x,y})<v.hitRadius+def.hitRadius+35))return{x,y,z:2,yaw:a}
+  function seaPos(base,bearing,def){
+    // Search outward from the airfield. Check hull clearance before placing a ship.
+    for(let d=fleet.inner;d<=fleet.outer;d+=30){
+      for(let i=0;i<48;i++){
+        const a=bearing+i*2.399,{x,y}=atDistance(base,a,d)
+        if(actors.some(v=>v.marine&&!v.dead&&horizontal(v,{x,y})<v.hitRadius+def.hitRadius+35))continue
+        for(const yaw of [a+Math.PI/2,a,a+Math.PI/4,a-Math.PI/4]){
+          if(!clearWater(x,y,def.water,yaw))continue
+          const [length,beam]=def.water,sn=Math.sin(yaw),cs=Math.cos(yaw)
+          let clear=true
+          for(let u=-length;clear&&u<=length;u+=5)for(let v=-beam;v<=beam;v+=4){
+            if(scene.isLand?.(x+sn*u+cs*v,y-cs*u+sn*v)){clear=false;break}
+          }
+          if(clear)return{x,y,z:2,yaw}
+        }
+      }
     }
     return null
   }
@@ -146,7 +158,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const p=scene.telemetry,id=sequence++,def=ENEMIES[type],a=bearing??p.yaw+id*2.399
     let pos
     if(def.ground)pos=landPos(p,Math.max(155,distance),a,def.hitRadius*.65)
-    else if(def.marine)pos=seaPos(source??p,Math.max(240,distance),a,def)
+    else if(def.marine)pos=seaPos(source,a,def)
     else{
       pos=atDistance(source??p,a,distance)
       pos.z=source?source.z+source.height+12:p.z+((id%3)-1)*12
@@ -165,13 +177,13 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       launchClock:def.launch,healFlash:0,age:0,collision:0,dead:false,zone,sourceId:source?.id,
     }
   }
-  const mobileCount=()=>actors.filter(a=>isHostile(a)&&!a.ground).length
+  const airCount=()=>actors.filter(a=>isHostile(a)&&air(a)).length
   const hq=()=>actors.find(a=>a.type==='hq'&&isHostile(a))
   function announce(a){
     emit('spawn',{type:a.type,name:a.name,detail:traits[a.type]})
   }
   function launch(source,type,lane=1,delay=0){
-    if(!source||source.dead||mobileCount()>=rules.cap)return null
+    if(!source||source.dead||airCount()>=rules.cap)return null
     const a=spawn(type,{source,bearing:source.yaw,distance:0})
     if(!a)return null
     a.cruise=a.speed;a.takeoff=runway(source,lane,delay)
@@ -192,25 +204,38 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   function addSatellite(base){
     const index=S.satellites
     if(index>=satelliteTypes.length)return
-    const angle=base.yaw+Math.PI*index/3
-    const pos=atDistance(base,angle,320+index%2*65)
-    // Site each new base on the ring without building over a surviving ship.
-    if(actors.some(a=>a.marine&&!a.dead&&horizontal(a,pos)<175))return
-    establishBase(satelliteTypes[index],pos,angle)
-    S.satellites++
+    // Try the planned sector first, then other clear sites around the same ring.
+    for(let i=0;i<72;i++){
+      const offset=Math.ceil(i/2)*(i%2?5:-5)
+      const yaw=base.yaw+Math.PI*(index/3+offset/180)
+      for(const radius of index%2?[385,320]:[320,385]){
+        const pos=atDistance(base,yaw,radius)
+        if(base.sites.some(site=>horizontal(site,pos)<215))continue
+        if(actors.some(a=>a.marine&&!a.dead&&horizontal(a,pos)<185))continue
+        base.sites.push(pos)
+        establishBase(satelliteTypes[index],pos,yaw)
+        S.satellites++
+        return
+      }
+    }
   }
   function startWave(base){
-    S.wave++;S.countdown=rules.interval
+    S.wave++;S.countdown=rules.interval+Math.min(0,S.countdown)
     if(S.wave%2===0)addSatellite(base)
+    // Ships have their own berths so a full squadron cannot suppress naval waves.
+    if(S.wave>=fleet.first&&(S.wave-fleet.first)%fleet.period===0){
+      const start=(S.wave-fleet.first)/fleet.period
+      for(let i=0;i<fleet.types.length;i++){
+        const type=fleet.types[(start+i)%fleet.types.length]
+        if(S.wave<SPAWN_UNLOCKS[type])continue
+        const ship=spawn(type,{source:base,bearing:base.yaw+S.wave})
+        if(ship){actors.push(ship);announce(ship);break}
+      }
+    }
     const count=S.wave===1?rules.initial:rules.batch
     for(let i=0;i<count;i++){
-      const type=i===0?formations[(S.wave-1)%formations.length]:'fighter'
-      if(mobileCount()>=rules.cap)break
-      if(ENEMIES[type].marine){
-        const a=spawn(type,{source:base,bearing:base.yaw+S.wave,distance:420})
-        if(a){actors.push(a);announce(a);continue}
-      }
-      const choice=ENEMIES[type].marine?'fighter':type
+      const choice=i===0?formations[(S.wave-1)%formations.length]:'fighter'
+      if(airCount()>=rules.cap)break
       // Additional pairs leave the hangar only after the previous pair clears it.
       if(i<2){
         if(!launch(base,choice,i?-1:1,i*.55))launch(base,'fighter',i?-1:1,i*.55)
@@ -232,7 +257,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const base=hq()
     if(!base)return
     S.countdown-=dt
-    if(S.countdown<=0)startWave(base)
+    if(S.countdown<=1e-8)startWave(base)
     while(pendingFlights.length&&pendingFlights[0].at<=S.elapsed){
       const f=pendingFlights.shift()
       launch(base,f.type,f.lane)
@@ -264,6 +289,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     scene.clearFields?.();scene.pointerLeave?.();scene.release?.();scene.restart?.()
     const p=scene.telemetry
     const base=establishBase('hq',atDistance(p,p.yaw+.06,285),p.yaw+1.22)
+    base.sites=[]
     startWave(base);sync()
   }
   function stop(){
@@ -467,7 +493,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     a.launchClock=(a.launchClock??a.launch)-dt
     if(a.launchClock>0)return
     a.launchClock=2
-    if(mobileCount()>=rules.cap||aircraft.filter(jet=>jet.sourceId===a.id&&isHostile(jet)).length>=a.capacity)return
+    if(airCount()>=rules.cap||aircraft.filter(jet=>jet.sourceId===a.id&&isHostile(jet)).length>=a.capacity)return
     const fighter=launch(a,'fighter')
     if(fighter){a.launchClock=a.launch/rules.pace;aircraft.push(fighter)}
   }
@@ -536,7 +562,11 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     }
     const speed=a.speed*growth.move
     if(a.marine){
-      a.yaw+=Math.sin(a.age*.14+a.id)*dt*.13
+      const base=hq()
+      if(base){
+        const course=bearingTo(a,base)-Math.PI/2+Math.atan((horizontal(a,base)-340)/85)
+        a.yaw+=clamp(angle(course-a.yaw),-dt*.55,dt*.55)
+      }else a.yaw+=Math.sin(a.age*.14+a.id)*dt*.13
       const {x,y}=atDistance(a,a.yaw,speed*dt)
       if(clearWater(x,y,a.water,a.yaw)){a.x=x;a.y=y}else a.yaw+=dt*1.1
       a.z=2+Math.sin(a.age*1.1+a.id)*.3;a.roll=Math.sin(a.age*.7)*.018;a.pitch=Math.sin(a.age*.9)*.012
