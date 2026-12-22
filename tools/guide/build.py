@@ -28,6 +28,7 @@ if '--reuse-capture' not in sys.argv:
 from catalog import cards,stats,add
 from elements import elements
 elements(add)
+for entry in stats["campaign"]:add(**entry)
 version=json.loads(read(ROOT/'package.json'))['version']
 archive,oldpics=json.loads(gzip.decompress((D/'original.json.gz').read_bytes()))
 old_by={c['code']:c for c in archive}
@@ -39,7 +40,7 @@ for c in cards:
     if 'gear' in c:
         views.extend(['stockJet',c['gear'].replace('gear-','mounted-')])
         views.extend(c['gear']+'-'+v for v in ('iso','top','side'))
-    if name.endswith('-iso'):c['voxels']=stats['modelCounts'][name[:-4]]
+    if name.endswith('-iso') and not name.startswith('ref'):c['voxels']=stats['modelCounts'][name[:-4]]
     for k in views:pics[k]=uri(CACHE/'samples'/(k+'.png'))
     prev=old_by.get(c['code'],{})
     if prev.get('pic','').endswith('-iso'):
@@ -51,7 +52,7 @@ for c in cards:
     for link in c['links']:assert link in by,(c['code'],link)
 assert len(stats['ENEMIES'])==sum(c['group']=='敌人' for c in cards)
 assert len(stats['UPGRADES'])==sum(c['group']=='增益' for c in cards)
-assert {c['pic'][:-4] for c in cards if c['pic'].endswith('-iso')}==set(stats['modelCounts'])
+assert {c['pic'][:-4] for c in cards if c['pic'].endswith('-iso') and not c['pic'].startswith('ref')}==set(stats['modelCounts'])
 wav={f.stem:uri(f,'audio/wav') for f in (ROOT/'assets/sound').glob('*.wav')}
 def audio(p,items):
     js=read(p)

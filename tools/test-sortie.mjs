@@ -84,14 +84,15 @@ for(const [difficulty,rule] of Object.entries(difficulties)){
   results.campaign.push(difficulty)
 }
 {
-  const {c,tick}=fixture('easy')
+  const {c,tick,p}=fixture('easy')
+  p.x=-1400 // isolate tanker healing from the command post's defenses
   for(let k=0;k<1150&&c.state.wave<3;k++){
     for(const a of c.targets)if(a.hostile){a.shot=100;a.sam=100;if(!a.ground&&!a.takeoff){a.x=1650;a.speed=0}}
     tick()
   }
   assert.equal(c.state.wave,3)
   const t=c.targets.find(a=>a.type==='tanker')
-  c.damage(42);Object.assign(t,{x:10,y:0});tick()
+  c.damage(42);Object.assign(t,{x:p.x+10,y:0});tick()
   assert.equal(c.state.hp,88);assert.equal(t.dead,true);assert.equal(c.state.boostSupply,undefined)
   assert.ok(c.targets.every(a=>!a.hostile||traits[a.type]))
   results.tanker=true

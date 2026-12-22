@@ -1,3 +1,9 @@
+import {structures} from './fortress.js'
+import {planeVoxels} from './arsenal.js'
+export function drawStudy(canvas,key,id,progress,view='iso'){
+  if(!meshes.has(key))meshes.set(key,buildVoxelMesh(typeof id==='number'?planeVoxels(id,progress):structures[id]||UNIT_MODELS[id]))
+  present(canvas,meshes.get(key),view,32,key,.67)
+}
 import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js'
 import { UNIT_MODELS } from './unit-models.js?v=2.4.0'
 import { buildVoxelMesh } from './voxel-mesh.js'
@@ -16,7 +22,7 @@ export function drawUpgrade(canvas,id,view='iso',angle=angles[id]??33){
 }
 export function drawContact(canvas,id,name){
   const key='unit-'+id
-  if(!meshes.has(key))meshes.set(key,buildVoxelMesh(UNIT_MODELS[id]))
+  if(!meshes.has(key))meshes.set(key,buildVoxelMesh(UNIT_MODELS[id]||structures[id]))
   present(canvas,meshes.get(key),'iso',32,name,.62)
 }
 function present(canvas,mesh,view,angle,name,slope){

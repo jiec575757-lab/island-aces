@@ -46,7 +46,7 @@ with sync_playwright() as pw:
       const ranks=Object.fromEntries(UPGRADES.map(({id})=>[id,[0,1,2,5].map(n=>deriveStats({[id]:n}))]))
       return {difficulties,fleet,ENEMIES:{...ENEMIES,hq:{...headquarters,hp:difficulties.easy.hp}},ENEMY_LIMITS,SPAWN_UNLOCKS,UPGRADES,modelCounts,ranks,PLAYER_MAX_HP,gearInfo}}""")
     assert set(gear)==set(meta['gearInfo'])
-    (OUT.parent/'stats.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
+
     def shot(key): p.screenshot(path=str(OUT/(key+'.png')),animations='disabled')
     p.evaluate("document.querySelector('#boot')?.remove()")
     shot('free')
@@ -94,6 +94,13 @@ with sync_playwright() as pw:
         put(key,p.evaluate('key=>window.sampleScene(key)',key))
     for key in ['stockJet']+['mounted-'+k for k in gear]:
         put(key,p.evaluate('key=>window.sampleScene(key)',key))
+    meta['campaign']=p.evaluate((D/'campaign.js').read_text(encoding='utf8'))
+    for card in meta['campaign']:
+        if 'views' in card:
+            for view,png in card.pop('views').items():put(card['pic']+'-'+view,png)
+            card['pic']+='-iso'
+        if 'png' in card:put(card['pic'],card.pop('png'))
+    (OUT.parent/'stats.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
     p.close()
     p=b.new_page(viewport={'width':844,'height':390},has_touch=True,is_mobile=True)
     p.goto(url+'index.html',wait_until='networkidle')

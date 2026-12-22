@@ -42,7 +42,7 @@ function switchVersion(current){
  }
  const n=g=>cards.filter(c=>c.group===g).length
  const num=new Set(cards.filter(c=>c.pic.endsWith('-iso')).map(c=>c.pic)).size
- $('#count').textContent=cards.length+' 项素材　/　'+n('敌人')+' 种敌人　/　'+n('增益')+' 项增益　/　'+num+' 套战斗模型　/　'+(live?cards.filter(c=>c.gear).length+' 件增益模型　/　':'')+n('声音')+' 项声音'
+ $('#count').textContent=cards.length+' 项素材　/　'+n('敌人')+' 种敌人　/　'+n('增益')+' 项增益　/　'+num+' 套战斗模型　/　'+(live?n('可驾驶战机')+' 架战机　/　'+n('武器进化')+' 组进化　/　'+n('首领')+' 位首领　/　'+cards.filter(c=>c.gear).length+' 件增益模型　/　':'')+n('声音')+' 项声音'
  marked=false;render()
 }
 function selectVersion(current){
@@ -54,8 +54,14 @@ $('#archive').onclick=()=>selectVersion(false)
 $('#live').onclick=()=>selectVersion(true)
 window.addEventListener('hashchange',()=>{if(location.hash==='#upgrades')group='增益';switchVersion(location.hash!=='#original')})
 const intros={
+'武器进化':'两件装备各获得一级即可进化。点击关联的增益可查看基础挂件和数值。机库中开启全部试驾后，可以直接试装其中一组。',
+'作战地图':'八张地图各配一位首领。战区图使用游戏渲染器拍摄，未叠加界面和动态天气。',
+'可驾驶战机':'默认开放试驾。关闭全部试驾后，已解锁的机型可直接使用，其余机型会显示获得条件。',
+'首领':'第 3 波或核心生命降至 90% 时出场。与指挥中心共享核心生命，可直接攻击指挥中心。点击 J 组编号可试听对应主题。',
+'总基地设施':'两条跑道独立出兵。机炮等常规武器对设施造成 3 倍伤害，对核心造成 2 倍伤害。战斗中按 G 选目标。',
+
 '敌人':'波次为计划首次出动时间。受场上数量上限和海域条件影响，出场可能推迟。速度、炮伤和经验是基础值，特殊武器另列。实际经验按敌人等级每级增加 12% 后四舍五入。随等级或时间增长，敌人移速、射速、弹速、弹量和探测距离都会提高，轻松、标准、挑战承受基础伤害的 50%、75%、100%。空中、基地、舰船的基础探测范围分别为 335、575、620 米。',
-'增益':'升级三选一，每级可以重置两次，允许重复叠加。点图可对照原版卡片与当前模型，切换斜视、俯视、侧视或选卡截图。首次选取即安装对应挂件，点「装机效果」查看机身变化。初始主机有 100 生命、60 发弹药、620 米雷达和 450 米机炮射程，单侧索敌角 25°。',
+'增益':'升级三选一，每级可以重置两次，允许重复叠加。点图可对照原版卡片与当前模型，切换斜视、俯视、侧视或选卡截图。首次选取即安装对应挂件，点「装机效果」查看机身变化。海燕初始有 100 生命、60 发弹药、620 米雷达和 450 米机炮射程，单侧索敌角 25°。',
 '原始飞行':'自由飞行场景包含主机、伴飞、三视角、岛屿、天空、云层和飞行特效。空战敌人和升级系统在后续版本加入。',
 '武器与友军':'这些模型来自游戏的体素数据。其余模型列在敌人组中。自爆无人机也供玩家增益使用。',
 '声音':'可逐项试听，带 B 版采样的声音可以对比原版，并下载原始 WAV 文件。按单项试听，播放新声音会自动停止上一项。',
@@ -78,7 +84,7 @@ async function play(c,el,useNew){
  if(!music&&!engine)a.play(key)
  const start=ctx.currentTime
  timer=setInterval(()=>{
-   if(engine||music)a.step({speed:key==='boost'?165:92,boost:key==='boost'?1:0,combat:key==='combat-music'})
+   if(engine||music)a.step({speed:key==='boost'?165:92,boost:key==='boost'?1:0,combat:key==='combat-music'||!!c.values?.score,score:c.values?.score,stage:c.values?.stage,phase:1+Math.min(2,Math.floor((ctx.currentTime-start)/3))})
    if(ctx.currentTime-start>(music?10:engine?4:2.7))stop()
  },35)
 }

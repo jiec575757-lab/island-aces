@@ -1,3 +1,6 @@
+import {structures,sizes} from './fortress.js'
+import {paintMap} from './campaign.js'
+import {prototypeRows,mountSpecial} from './arsenal.js'
 // Sprite-stack fighter scene — a small software renderer.
 //
 // Everything is drawn into one low-resolution pixel buffer, the way the technique works:
@@ -11,7 +14,7 @@ import { fittedSlices, smokePoints } from './hardpoints.js'
 import { UNIT_MODELS, UNIT_STYLES } from './unit-models.js?v=2.4.0'
 import { buildVoxelMesh } from './voxel-mesh.js'
 import { drawVoxelMesh } from './voxel-renderer.js'
-const combatMeshes=Object.fromEntries(Object.entries(UNIT_MODELS).map(([id,voxels])=>[id,buildVoxelMesh(voxels)]))
+const combatMeshes=Object.fromEntries(Object.entries({...UNIT_MODELS,...structures}).map(([id,voxels])=>[id,buildVoxelMesh(voxels)]))
 import {
   JET_W, JET_L, JET_H, JET_PALETTE, decodeJet,
   JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_ENGINE_R, JET_NOZZLE_K,
@@ -218,7 +221,13 @@ function makeJet(x, y, z, yaw) {
   }
 }
 export function createScene(initial) {
-  let p = { ...initial }
+  let p = { ...initial },territory=0,aircraftSpec=null
+  function setRegion(id,plane){
+    const changed=territory!==id
+    territory=id;aircraftSpec=plane
+    rebuildPalettes()
+    if(changed){worldDirty=0;buildWorld()}
+  }
   // ── the jet's slices as lists of voxels
   const slices = decodeJet(initial.stockModel !== true)
   const sliceA = []
@@ -282,12 +291,12 @@ export function createScene(initial) {
   let sunX = 0.45
   let sunY = 0.3
   function rebuildPalettes() {
-    const tod = p.timeOfDay
+    const tod = territory===6?"night":territory===3?"sunset":p.timeOfDay
     // jet: recolour each family from its key tone
     const keys = {
       0: { key: 4, col: parseColor(p.bodyColor, [84, 89, 105]), def: [84, 89, 105] },
-      1: { key: 3, col: parseColor(p.accentColor, [240, 88, 14]), def: [240, 88, 14] },
-      2: { key: 3, col: parseColor(p.canopyColor, [30, 140, 160]), def: [30, 140, 160] },
+      1: { key: 3, col: parseColor(aircraftSpec?.id?aircraftSpec.accent:p.accentColor, [240, 88, 14]), def: [240, 88, 14] },
+      2: { key: 3, col: parseColor(aircraftSpec?.id?aircraftSpec.canopy:p.canopyColor, [30, 140, 160]), def: [30, 140, 160] },
     }
     const keyLum = {}
     for (const row of JET_PALETTE) {
@@ -329,8 +338,8 @@ export function createScene(initial) {
     outlineCol = pack(oc[0], oc[1], oc[2])
     // world
     for (let m = 0; m < NMAT; m++) {
-      const t = grade(MAT_TOP[m], tod, 1)
-      const s = grade(MAT_SIDE[m], tod, 1)
+      const t = grade(paintMap(territory,m,MAT_TOP[m]), tod, 1)
+      const s = grade(territory?paintMap(territory,m,MAT_SIDE[m]).map(c=>c*.69):MAT_SIDE[m], tod, 1)
       topLit[m] = pack(t[0], t[1], t[2])
       sideLit[m] = pack(s[0], s[1], s[2])
       topShade[m] = pack(t[0] * 0.62, t[1] * 0.67, t[2] * 0.8)
@@ -407,7 +416,7 @@ export function createScene(initial) {
     landCopy=null;fields=[]
   }
   function buildWorld() {
-    const rnd = mulberry32((p.seed | 0) * 7919 + 13)
+    const rnd = mulberry32(((p.seed | 0)+territory*47) * 7919 + 13)
     for (let i = 0; i < nz.length; i++) nz[i] = (rnd() * 256) | 0
     const E = new Float32Array(N * N)
     addOctave(E, N, 512, 0.55, rnd)
@@ -416,11 +425,15 @@ export function createScene(initial) {
     addOctave(E, N, 64, 0.25, rnd)
     addOctave(E, N, 32, 0.11, rnd)
     addOctave(E, N, 16, 0.05, rnd)
+    if(territory===2)for(let o=0;o<E.length;o++){
+      let x=o&NM,y=o>>NSHIFT
+      E[o]+=.19*Math.sin(x*.075+Math.sin(y*.031))-.75*Math.max(0,1-Math.abs((x+60*Math.sin(y*.018))%495-250)/55)
+    }
     normalise(E)
     // sea level from the wanted share of land
     const bins = new Uint32Array(1024)
     for (let o = 0; o < E.length; o++) bins[(E[o] * 1023) | 0]++
-    const land = clamp(p.land, 0.02, 0.9)
+    const land = clamp(territory===2?.61:territory===4?.19:territory===5?.57:p.land, 0.02, 0.9)
     let acc = 0
     let sea = 1
     const target = (1 - land) * E.length
@@ -540,6 +553,16 @@ export function createScene(initial) {
         }
       }
     }
+    if(territory===3||territory===5)for(let i=0;i<matMap.length;i++){
+      if(matMap[i]<4)continue
+      const x=i&NM,y=i>>NSHIFT
+      if(territory===3&&Math.abs(Math.sin(.039*x+2*Math.cos(.021*y))+Math.sin(.04*y))<.085)matMap[i]=13
+      if(territory===5){
+        const road=x%34<6||y%34<6
+        heightMap[i]=road?3:5+(hash8((x/34|0)*401+(y/34|0))%7)*5
+        matMap[i]=road?(x%34===3||y%34===3?4:12):(x%6===0?8:6)
+      }
+    }
     const sites=fields;fields=[];landCopy=null
     for(const a of sites)prepareField(a)
   }
@@ -580,9 +603,9 @@ export function createScene(initial) {
   const stockRows=sliceA.map((a,i)=>({a,b:sliceB[i],c:sliceC[i]}))
   let fitted=stockRows,layoutKey='',damageClock=0
   function applyFlight(value){
-    const layout=value?[...Object.keys(value.loadout||{}),':',...Object.keys(value.parts||{}),':',...(value.suppressed||[])].join('|'):''
+    const layout=value?[value.plane||0,value.rotor||0,...(value.evolved||[]),...Object.keys(value.loadout||{}),':',...Object.keys(value.parts||{}),':',...(value.suppressed||[])].join('|'):''
     if(layout!==layoutKey){
-      fitted=layout&&layout!==':|:'?fittedSlices(stockRows,value,PIV_K):stockRows
+      fitted=layout?mountSpecial(fittedSlices(prototypeRows(stockRows,value,PIV_K),value,PIV_K),value,PIV_K):stockRows
       layoutKey=layout
     }
     combatFlight=value
@@ -966,6 +989,8 @@ export function createScene(initial) {
     altGoal = clamp(altGoal, altLo, altHi)
     let dz = (altGoal + Math.sin(time * 0.9) * 1.5 - lead.z) * (1 - Math.exp(-dt * 3))
     dz = clamp(dz, -climbMax * dt, climbMax * dt)
+    if(territory===7)lead.x+=dt*(23*Math.sin(time*1.7)+17*Math.cos(time*.77))
+    if(territory===3&&Math.sin(time*1.1+lead.x*.009)>.28)dz+=dt*42
     lead.z += dz
     // last resort: never closer to what is right underneath than most of the clearance
     const hard = groundAt(lead.x, lead.y) + clearance * 0.7
@@ -1055,7 +1080,7 @@ export function createScene(initial) {
         const ax = axes(j)
         const side = (smokeHead + i) & 1 ? 1 : -1
         const t = len * 0.78
-        const a = (side * ENGINE_A + flameBend() * ((t * t) / Math.max(1, len))) * sc
+        const a = (side * ENGINE_A*(combatFlight?.nozzle||1) + flameBend() * ((t * t) / Math.max(1, len))) * sc
         const b = (PIV_K - NOZZLE_K - t) * sc
         const hy = (ENGINE_Y - PIV_Y) * sc
         const o = smokeHead * SMOKE_F
@@ -1350,7 +1375,7 @@ export function createScene(initial) {
         const gx = wx | 0
         const gy = wy | 0
         const idx = ((gy & NM) << NSHIFT) | (gx & NM)
-        const h = _h[idx]
+        const h = territory===7&&_m[idx]<4?Math.round(2+2*Math.sin(gx*.086+gy*.052+time*3)):_h[idx]
         let cY = _cy[px]
         const yT = rowNow[h]
         let yR = rowPrev[h]
@@ -1425,7 +1450,7 @@ export function createScene(initial) {
     const horizon = q > 1e-7 ? vCy - (vS * vTan) / q : -1e9
     const hz = horizon > H ? H : Math.floor(horizon)
     const focal = q > 1e-7 ? vS / q : 1e9
-    const tod = p.timeOfDay
+    const tod = territory===6?"night":territory===3?"sunset":p.timeOfDay
     // sun or moon, low over the horizon, opposite the shadows
     if (hz > 0 && tod !== 'day') {
       const sl = Math.sqrt(sunX * sunX + sunY * sunY) || 1
@@ -1526,7 +1551,7 @@ export function createScene(initial) {
   function drawSmoke() {
     const _fb = fb
     const _zb = zbuf
-    const night = p.timeOfDay === 'night' ? 0.55 : 1
+    const night = (territory===6||p.timeOfDay === 'night') ? 0.55 : 1
     for (let i = 0; i < SMOKE_N; i++) {
       const o = i * SMOKE_F
       const life = smoke[o + 8]
@@ -1613,7 +1638,7 @@ export function createScene(initial) {
     const ly = -sunY
     const lz = 1.1
     const ll = Math.sqrt(lx * lx + ly * ly + lz * lz)
-    const night = p.timeOfDay === 'night'
+    const night = (territory===6||p.timeOfDay === 'night')
     const litAt = night ? 0.74 : 0.9
     const dimAt = night ? 0.4 : 0.66
     const lit = (side) => {
@@ -1672,8 +1697,8 @@ export function createScene(initial) {
     const it = introT - index * 0.25
     const flameOn = !j.hostile && burn > 0.02 && p.afterburner > 0.01 && spreadNow < 2.6
     const flick = 0.82 + 0.18 * Math.sin(time * 47 + index * 2) * Math.sin(time * 31)
-    const flameLen = flameLength() * flick
-    const flameWide = 1.15 * (1 + 0.22 * boost)
+    const flameLen = flameLength() * flick * (combatFlight?.nozzle||1)**.5
+    const flameWide = 1.15 * (1 + 0.22 * boost) * (combatFlight?.nozzle||1)**.38
     const behind = vC + vK > 0.5 // seen from behind, the flames sit in front of the whole tail
     const bend = flameBend()
     const arch = climbTilt * 0.35
@@ -1701,7 +1726,7 @@ export function createScene(initial) {
           const swing = bend * curl
           const lift = arch * curl
           for (let a = -rad; a <= rad; a += 0.5) {
-            const aa = e * ENGINE_A + a + swing
+            const aa = e * ENGINE_A*(combatFlight?.nozzle||1) + a + swing
             const V = bV + aa * rV + b * fV + lift * uV
             const den = 1 + q * V
             if (den < 0.2) continue
@@ -1733,8 +1758,8 @@ export function createScene(initial) {
     // tip (which swings out in a turn) fall in the frame, and how much of it the world hides
     const smoothFlames = () => {
       // (the fire flickers by itself, so its length is held much steadier than the pixel flames')
-      const L = flameLength() * (0.94 + 0.3 * (flick - 0.82)) * FLAME_GROW
-      const wide = ENGINE_R * (1 + 0.12 * boost) * 1.5
+      const L = flameLength() * (combatFlight?.nozzle||1)**.5 * (0.94 + 0.3 * (flick - 0.82)) * FLAME_GROW
+      const wide = ENGINE_R * (combatFlight?.nozzle||1)**.38 * (1 + 0.12 * boost) * 1.5
       const show = fade * (1 - cockpitIn())
       if (L <= 0.6 || show < 0.01) return
       const hgt = (ENGINE_Y - 0.5 - PIV_Y) * spreadNow
@@ -1749,7 +1774,7 @@ export function createScene(initial) {
         let mC = 0
         for (let n = 0; n < 3; n++) {
           const curl = n === 2 ? L : 0
-          const aa = e * ENGINE_A + bend * curl
+          const aa = e * ENGINE_A*(combatFlight?.nozzle||1) + bend * curl
           const b = PIV_K - NOZZLE_K - n * 0.5 * L
           const lift = arch * curl
           const V = bV + aa * rV + b * fV + lift * uV
@@ -1923,7 +1948,7 @@ export function createScene(initial) {
       blips.push(ex * cs + ey * sn, ex * sn - ey * cs)
     }
     // where the sun is from the seat: to one side or the other, ahead or behind
-    const tod = p.timeOfDay
+    const tod = territory===6?"night":territory===3?"sunset":p.timeOfDay
     const sl = Math.sqrt(sunX * sunX + sunY * sunY) || 1
     const sunFront = (-sunX * sn + sunY * cs) / sl
     const sunSide = (-sunX * cs - sunY * sn) / sl
@@ -1980,7 +2005,7 @@ export function createScene(initial) {
     }
   }
   function drawUnitGrounding(j){
-    if(j.dead)return
+    if(j.dead||j.decor)return
     if(j.marine){
       const sn=Math.sin(j.yaw),cs=Math.cos(j.yaw),[length,width]=j.water
       for(let i=0;i<16;i++)for(const side of [-1,1]){
@@ -2008,7 +2033,7 @@ export function createScene(initial) {
     if(!mesh||j.dead)return
     const ax=axes({...j,yaw:j.yaw||0,pitch:j.pitch||0,roll:j.roll||0})
     const basis=[[ax.rx,ax.ry,ax.rz],[-ax.fx,-ax.fy,-ax.fz],[ax.ux,ax.uy,ax.uz]]
-    const size=style.airframe?jetSize()*(j.scale||1):style.scale
+    const size=j.unitScale??(style?.airframe?jetSize()*(j.scale||1):sizes[id]||style?.scale||1)
     combatFaces+=drawVoxelMesh(mesh,j,basis,size,{x:cam.x,y:cam.y,z:cam.alt,cos:vCos,sin:vSin,q:vQ,scale:vS,tan:vTan,cx:vCx,cy:vCy},fb,zbuf,W,H,[-sunX,-sunY,1.1],p.timeOfDay==='night')
   }
   function drawBulletTracer(e,x,y,depth,scale,dot){
@@ -2021,10 +2046,10 @@ export function createScene(initial) {
     if(distance<.1){dx=x-vCx;dy=y-vCy;distance=Math.hypot(dx,dy);if(distance<.1){dx=0;dy=1;distance=1}}
     const visibleLength=clamp(distance,6,34),steps=Math.ceil(visibleLength)
     dx=dx/distance*visibleLength;dy=dy/distance*visibleLength
-    const rim=pack(76,24,25)
-    const glow=pack(211,45,38)
-    const body=pack(255,83,64)
-    const core=pack(255,229,202)
+    const rim=e.hot?pack(173,68,11):pack(76,24,25)
+    const glow=e.hot?pack(245,133,25):pack(211,45,38)
+    const body=e.hot?pack(255,220,91):pack(255,83,64)
+    const core=e.hot?pack(252,255,221):pack(255,229,202)
     const radius=e.enemy?Math.max(2,Math.min(4,Math.round(2+scale))):Math.max(1,Math.min(2,Math.round(scale)))
     for(let i=steps;i>=0;i--){
       const t=i/steps,z=depth+(tailDepth-depth)*t,px=x+dx*t,py=y+dy*t
@@ -2063,7 +2088,7 @@ export function createScene(initial) {
         const dx=e.end.x-e.x,dy=e.end.y-e.y,dz=e.end.z-e.z
         const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/2))
         const warning=e.kind==='laser-warn'
-        const glow=warning?pack(255,125,63):e.enemy?pack(255,62,98):pack(255,198,68)
+        const glow=e.orbital?pack(76,239,255):warning?pack(255,125,63):e.enemy?pack(255,62,98):pack(255,198,68)
         const core=warning?glow:e.enemy?pack(255,222,231):pack(255,250,218)
         let previous=null
         for(let i=0;i<=steps;i++){
@@ -2074,7 +2099,7 @@ export function createScene(initial) {
             const from=previous??next
             if(Math.max(from.x,next.x)>=-4&&Math.min(from.x,next.x)<W+4&&Math.max(from.y,next.y)>=-4&&Math.min(from.y,next.y)<H+4){
               const pixels=Math.min(32,Math.max(1,Math.ceil(Math.hypot(next.x-from.x,next.y-from.y))))
-              const radius=warning?0:Math.max(1,Math.min(4,Math.round(prM)))
+              const radius=e.orbital?3:warning?0:Math.max(1,Math.min(4,Math.round(prM)))
               for(let k=1;k<=pixels;k++){
                 const u=k/pixels,x=from.x+(next.x-from.x)*u,y=from.y+(next.y-from.y)*u,depth=from.z+(next.z-from.z)*u
                 dot(x,y,depth,glow,radius)
@@ -2118,6 +2143,13 @@ export function createScene(initial) {
           }
           drawUnitProp(e)
         }
+      } else if(['danger','ghost','pulse','phase'].includes(e.kind)){
+        const u=1-e.life/e.maxLife,red=e.kind==='danger'
+        const radius=Math.min(W,Math.max(2,e.size*scale*(red?1-u*.6:u)))
+        for(let i=0;i<90;i++){
+          let a=i*Math.PI/45
+          dot(x+Math.sin(a)*radius,y+Math.cos(a)*radius*.52,d-4,red?pack(255,88,36):e.kind==='ghost'?pack(163,110,252):pack(69,246,236),1)
+        }
       } else if(e.kind === 'flare') {
         const radius=Math.min(W,Math.max(1,e.size*scale*(1-e.life/e.maxLife)))
         for(let i=0;i<72;i++){const a=i*Math.PI/36;dot(x+Math.cos(a)*radius,y+Math.sin(a)*radius*.65,d,pack(166,244,231),1)}
@@ -2129,13 +2161,26 @@ export function createScene(initial) {
         if (radius > 3) dot(x - radius * 0.2, y - radius * 0.2, d - 0.1, pack(255, 229, 134), Math.max(1, radius >> 1))
       }
     }
+    for(const site of combatActors){
+      if(site.ruin)for(let j=0;j<22;j++){
+        let t=(time*.45+j*.618)%1
+        if(project(site.x+Math.sin(j*34)*4+t*12,site.y+Math.sin(12*j)*6,site.z+5+t*59)){
+          dot(prX,prY,prV-7,t<.13?pack(255,186,47):t<.28?pack(241,68,16):t<.58?pack(44,41,51):pack(81,81,92),Math.min(10,Math.max(1,Math.round((2+t*6)*prM))))
+        }
+      }
+      if(site.model==='boss3')for(let j=0;j<160;j++){
+        let a=j*Math.PI/80,r=85+Math.sin(j*3+time*2)*4,x=site.x+Math.cos(a)*r,y=site.y+Math.sin(a)*r
+        if(project(x,y,groundAt(x,y)+2))dot(prX,prY,prV-2,j%4?pack(255,91,21):pack(255,187,44),Math.min(9,Math.ceil(prM*5)))
+      }
+      if(site.stun>0&&project(site.x,site.y,site.z+15))for(let j=0;j<15;j++)dot(prX+j-7,prY+Math.sin(j+time*19)*3,prV-25,pack(86,231,255),1)
+    }
     for (const j of combatActors) {
       if (!project(j.x, j.y, j.z+(j.height??0)*.45)) continue
       const width=j.marine?j.water[1]*1.5:j.ground?(j.hitRadius??18):18*jetSize()*(j.scale||1)
       const x = prX | 0, y = prY | 0, depth = prV, radius = Math.max(6, Math.min(44, Math.round(width*prM)))
-      if(j.dead||j.masked)continue
-      const col = j.hostile ? j.elite ? pack(255,201,89) : pack(255,111,79) : pack(103,232,227)
-      if(j.priority)for(let i=-5;i<=5;i++){
+      if(j.dead||j.masked||j.decor||(j.type==="facility"&&!j.focus&&j.hp===j.maxHp))continue
+      const col = j.focus?pack(72,255,212):j.hostile ? j.elite ? pack(255,201,89) : pack(255,111,79) : pack(103,232,227)
+      if(j.focus||j.priority)for(let i=-5;i<=5;i++){
         dot(x+i,y-radius-9-Math.abs(i),depth-4,pack(255,240,151),1)
         dot(x+i,y-radius-9-Math.abs(i),depth-5,pack(240,95,22))
       }
@@ -2160,7 +2205,7 @@ export function createScene(initial) {
     const dot=(x,y,color,r=0)=>{for(let oy=-r;oy<=r;oy++)for(let ox=-r;ox<=r;ox++){if(r>1&&ox*ox+oy*oy>r*r)continue;const xx=(x+ox)|0,yy=(y+oy)|0;if(xx<1||yy<1||xx>=W-1||yy>=H-1)continue;fb[yy*W+xx]=color}}
     const lead=jets[0],marks=[]
     for(const a of combatActors){
-      if(!a.hostile||a.dead||a.masked)continue
+      if(!a.hostile||a.dead||a.masked||a.type==='facility'&&!a.focus)continue
       const bearing=Math.atan2(a.x-lead.x,-(a.y-lead.y)),rel=wrapAngle(bearing+vYaw)
       let rx=Math.sin(rel),ry=-Math.cos(rel)
       if(project(a.x,a.y,a.z)){
@@ -2277,7 +2322,7 @@ export function createScene(initial) {
     return bytes
   }
   return {
-    prepareField,clearFields,
+    prepareField,clearFields,setRegion,
     setCombat(actors, effects) { combatActors = actors; combatEffects = effects },
     setCombatFlight:applyFlight,
     setWeather(value) { weatherCover=value?.clouds||0 },

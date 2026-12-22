@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#2468b4">
   <meta name="description" content="像素切片战机，海岛自由飞行、三视角切换与空战。全部素材和代码在本地运行。">
-  <title>海岛飞行队 · ISLAND ACES · 总基地攻防 2.4.1</title>
+  <title>海岛飞行队 · ISLAND ACES · 八大战区 2.8</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f0580e' d='M15 2h2v11l12 8v4l-12-4v6l4 3H11l4-3v-6L3 25v-4l12-8z'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2?v=1.6.3" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/fusion-pixel-12px-proportional-latin.otf.woff2?v=1.6.3" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=1.6.3">
-  <link rel="stylesheet" href="flight-ui.css?v=2.4.1">
+  <link rel="stylesheet" href="flight-ui.css?v=2.8.0">
 </head>
 <body>
   <main id="flight" tabindex="0" aria-label="海岛飞行队游戏区域">
@@ -21,6 +21,7 @@
     <header class="ui topbar">
       <div class="identity"><span class="emblem" aria-hidden="true">✦</span><div><strong>ISLAND ACES</strong><small id="mode-label">海岛飞行队 / 自由飞行</small></div></div>
       <nav aria-label="游戏操作">
+        <button id="hangar-toggle" title="G 打开机库或战术面板">机库选图</button>
         <button id="combat-toggle" class="accent" title="C 切换模式">开始空战 <span>C</span></button>
         <button id="view-toggle" title="空格 切换镜头"><span class="view-symbol">▱</span><b id="view-label">俯视</b><span id="view-index">1/3</span></button>
         <button id="tilt-toggle" aria-pressed="false" title="启用倾斜转向">倾斜 关</button>
@@ -38,8 +39,18 @@
       <aside id="contact" hidden><canvas id="contact-model" width="100" height="76"></canvas><div><small id="contact-tag">敌方增援</small><strong id="contact-name"></strong><span id="contact-trait"></span></div></aside>
       <div id="systems"><button id="wing-mode" hidden title="切换僚机模式 · V"></button></div>
       <div id="incoming" hidden><i id="edge-alert"></i><div class="threat-label"><i id="approach"></i><span id="warning-text"></span></div></div>
-      <div id="flight-report"><div id="damage-state"></div><div id="objective" class="special"><div id="base-bar"></div><i id="waypoint" hidden></i><span id="orders"></span></div></div>
+      <div id="flight-report"><div id="damage-state"></div><div id="battle-status"></div><div id="objective" title="T 切换目标" class="special"><div id="base-bar"></div><i id="waypoint" hidden></i><span id="orders"></span></div></div>
     </div>
+    <canvas id="finale" width="512" height="288" hidden></canvas>
+    <section class="ui" id="briefing" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="brief-title">
+        <header><strong id="brief-title"></strong><div id="section-nav"></div><span id="brief-count"></span><button id="brief-back" aria-label="关闭">✕</button></header>
+        <div id="brief-body"><div id="roster"></div><aside id="brief-detail"></aside></div>
+        <footer><label id="brief-trial"><input type="checkbox" id="try-all">全部试驾</label>
+        <select id="brief-difficulty" aria-label="难度"><option value="easy">轻松</option><option value="normal">标准</option><option value="hard">挑战</option></select>
+        <button id="trial-kit" hidden></button><span id="brief-summary"></span><button id="brief-go"></button></footer>
+      </div>
+    </section>
     <div id="message" class="ui message" role="status"></div>
     <div class="ui instruments" id="instruments"><span>ALT <b id="altitude">110</b></span><i></i><span>SPD <b id="speed">092</b></span><i></i><span id="thrust-label">CRUISE</span></div>
     <div class="ui radar-wrap" id="radar-wrap" hidden><canvas id="radar" width="112" height="112" aria-label="附近敌机雷达"></canvas><span id="radar-label">RADAR / 500 M</span></div>
@@ -106,7 +117,7 @@
           <label class="check"><input data-param="trails" type="checkbox">翼尖凝结尾迹</label><label class="check"><input data-param="shadow" type="checkbox">飞机投影</label>
         </fieldset>
         <fieldset><legend>音乐与声音</legend><label class="check"><input id="music" type="checkbox" checked>芯片背景音乐</label><label class="check"><input id="sound" type="checkbox" checked>引擎、武器与天气音效</label><label>主音量 <output id="volume-label">35%</output><input id="volume" type="range" min="0" max="100" value="35" step="5"></label></fieldset>
-        <section class="controls-help"><h3>空战提示</h3><p>红色箭头指向来袭导弹，越近警报越急。机翼受损降低转向，引擎受损减速，机炮受损降低射速，约 8 秒自动修复。装备随选卡装上机身。</p><p>摧毁敌方总基地即获胜。金箭头指向基地，增援倒计时结束后敌人从跑道起飞。已有敌人不会消失。HEAT 为机炮温度，TRK 是正在追踪你的敌机数，LOCK 表示被锁定。加油机可恢复 30 点生命。</p><p>按 V 或点击僚机按钮切换跟随、防御、自由攻击。防御时僚机优先拦截导弹。机炮过热会自动停火冷却。爬升与急转减速，俯冲加速。高空观察更远，低空可借山体遮挡。海雾缩小探测范围，雷雨和电子战会使雷达短暂失联。</p><h3>操作手册</h3><p>鼠标移动转向 / WASD 或方向键飞行<br>空战默认追尾视角：自动开火<br>右键 / Shift 加速　空格切换视角<br>C 切换空战　P 暂停　F 全屏　H 隐藏界面</p><p>手机：横屏游玩，左下轮盘摇杆左右转向，后拉（往自己）爬升，前推下降，斜向可组合转弯与升降；按住右侧加速。右上角可开关倾斜转向，摇杆操作时优先使用摇杆；手柄左摇杆飞行、RT 加速。</p><p>空战：60 发弹药，初始每秒自动补充 3 发。敌人进入约 450 米、机头左右各约 25° 时自动开火，雷达被动可扩大射程和角度，无目标停火补弹。碰撞与敌弹造成伤害；击败敌人获得经验，升级三选一，可点重置图标或按 R，每级最多重置两次，被动可重复升级。死亡后本局重置。生命不高于 50 时，应急装甲会自动生效。</p></section>
+        <section class="controls-help"><h3>空战提示</h3><p>红色箭头指向来袭导弹，越近警报越急。机翼受损降低转向，引擎受损减速，机炮受损降低射速，约 8 秒自动修复。装备随选卡装上机身。</p><p>G 打开机库或战术面板，T 切换目标。摧毁总基地或击败共用血量的首领即可获胜。金箭头指向基地，增援倒计时结束后敌人从跑道起飞。已有敌人不会消失。HEAT 为机炮温度，TRK 是正在追踪你的敌机数，LOCK 表示被锁定。加油机可恢复 30 点生命。</p><p>按 V 或点击僚机按钮切换跟随、防御、自由攻击。防御时僚机优先拦截导弹。机炮过热会自动停火冷却。爬升与急转减速，俯冲加速。高空观察更远，低空可借山体遮挡。海雾缩小探测范围，雷雨和电子战会使雷达短暂失联。</p><h3>操作手册</h3><p>鼠标移动转向 / WASD 或方向键飞行<br>空战默认追尾视角：自动开火<br>右键 / Shift 加速　空格切换视角<br>C 切换空战　P 暂停　F 全屏　H 隐藏界面</p><p>手机：横屏游玩，左下轮盘摇杆左右转向，后拉（往自己）爬升，前推下降，斜向可组合转弯与升降；按住右侧加速。右上角可开关倾斜转向，摇杆操作时优先使用摇杆；手柄左摇杆飞行、RT 加速。</p><p>空战：60 发弹药，初始每秒自动补充 3 发。敌人进入约 450 米、机头左右各约 25° 时自动开火，雷达被动可扩大射程和角度，无目标停火补弹。碰撞与敌弹造成伤害；击败敌人获得经验，升级三选一，可点重置图标或按 R，每级最多重置两次，被动可重复升级。死亡后本局重置。生命不高于一半时，应急装甲会自动生效。</p></section>
         <div class="panel-links"><a href="海岛飞行队·素材库.html" target="_blank" rel="noopener">素材库与原版对照 ↗</a><a href="models.html" target="_blank" rel="noopener">模型与切片素材 ↗</a><a href="肉鸽玩法说明.md" target="_blank" rel="noopener">肉鸽玩法说明 ↗</a><a href="制作说明.md" target="_blank" rel="noopener">源码与制作工具说明 ↗</a></div>
         <small class="provenance">飞行场景基于 UI8 Forge 公开分享 fighter，保留来源记录。空战与本地界面为本项目扩展。</small>
       </div>
@@ -114,6 +125,6 @@
     </aside>
     <div id="boot" role="status"><span class="boot-plane">✦</span><strong>ISLAND ACES</strong><small>正在生成海岛与云层…</small></div>
   </main>
-  <script type="module" src="src/app.js?v=2.4.1"></script>
+  <script type="module" src="src/app.js?v=2.8.0"></script>
 </body>
 </html>

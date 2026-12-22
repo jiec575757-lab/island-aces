@@ -159,3 +159,68 @@
 #flight.touch #contact strong{font-size:11px}
 #flight.touch #contact span{font-size:9px}
 @media(max-width:720px){#flight:not(.touch) #contact{width:176px;top:140px;right:8px}#flight:not(.touch) #contact canvas{width:60px;height:47px}}
+
+/* V2.8 · sorties */
+#hangar-toggle{border-color:#e6ca87;color:#fff2ca;background:#15314aeb}
+#briefing{position:absolute;inset:0;z-index:120;background:rgba(6,19,34,.83);display:grid;place-items:center;cursor:default;color:#e7f5f7;pointer-events:auto}
+#briefing[hidden],#finale[hidden],#briefing [hidden]{display:none!important}
+#briefing .sheet{width:min(1120px,96%);height:min(760px,92%);background:#0c2336;display:grid;grid-template-rows:auto 1fr auto;border:2px solid #607e8c;box-shadow:0 12px 0 #071523;overflow:hidden}
+.sheet>header,.sheet>footer{display:flex;align-items:center;gap:18px;padding:16px 20px;background:#122e44}
+.sheet>header{border-bottom:1px solid #446376}.sheet>footer{border-top:1px solid #446376}
+.sheet button,.sheet select{font:inherit;cursor:pointer;border-radius:0;height:auto;color:#eef5ef;background:#193950;border:1px solid #416178;padding:9px 13px;letter-spacing:0}
+.sheet button:hover,.sheet button:focus-visible{border-color:#ffbe65;color:#fbe3b7}
+#brief-title{font-size:21px;color:#ffcb74}#section-nav{display:flex;gap:6px}#section-nav .picked{background:#326176;border-color:#94d1d2;color:#fff}
+#brief-count,#brief-summary{margin-left:auto;color:#a6c6cf;font-size:13px}
+#brief-go{background:#d85625;border-color:#ff9e5e;font-size:15px;color:white}
+#brief-go:disabled{filter:grayscale(1)}
+#brief-trial{display:flex;align-items:center;gap:6px}
+#brief-trial input{width:17px;height:17px;accent-color:#e27836}
+#brief-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(200px,1fr);min-height:0}
+#roster{display:grid;grid-auto-rows:max-content;touch-action:pan-y;align-content:start;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;overflow-y:auto;min-height:0;padding:18px;scrollbar-color:#6991a6 #102638}
+#roster .slot{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:4px;min-width:0;padding:11px;background-color:var(--tone,#17384e);background-image:linear-gradient(#132b3aa8,#132b3a69 55%,#0c2336dc),linear-gradient(#b4eeee10 1px,transparent 1px),linear-gradient(90deg,#b4eeee10 1px,transparent 1px);background-size:auto,14px 14px,14px 14px;box-shadow:none}
+#roster .chosen{outline:2px solid #ffc067;outline-offset:-2px;background-color:#345369}
+.slot small,.slot span,#brief-detail small{color:#a4c2cd;font-size:12px;display:flex;justify-content:space-between}
+.slot i{color:#ffc973;font-style:normal}.slot strong{font-size:16px;color:#f2f7f6;white-space:normal}
+.slot.scrap{opacity:.48;filter:grayscale(1)}
+#briefing canvas{display:block;position:static;image-rendering:pixelated;height:auto;width:100%;object-fit:contain}
+#roster canvas{max-height:15vh}
+#brief-detail{display:flex;flex-direction:column;justify-content:safe center;touch-action:pan-y;gap:12px;min-height:0;background:linear-gradient(#1c3e53,#0c2135);padding:20px;border-left:1px solid #345269;overflow:auto}
+#brief-detail strong{font-size:23px;color:#fff1c7}#brief-detail b{font-size:14px;line-height:1.5;color:#73e5de}
+#brief-detail p{margin:0;color:#d4e3ec;font-size:14px;line-height:1.6}
+#brief-detail p:last-child{border-top:1px solid #597486;padding-top:10px;color:#a0becd}
+#objective{pointer-events:auto;cursor:pointer}
+#battle-status{background:#0a1f30d9;color:#b2f9ed;padding:4px 9px;font-size:12px}
+#battle-status:empty{display:none}
+#finale{position:absolute;inset:0;width:100%;height:100%;background:#0a202e;image-rendering:pixelated;z-index:140}
+#flight .upgrade-card .recipe{display:block;font-size:11px;color:#ffe9aa;line-height:1.4}
+#flight .upgrade-card.ready{border-color:#ffad4d;box-shadow:inset 0 -3px #fa8831}
+#flight .upgrade-card.ready .recipe{color:#7fffee}
+@media(max-width:940px),(max-height:600px){
+#briefing .sheet{height:97%;width:98%}.sheet>header,.sheet>footer{padding:6px 10px;gap:8px}
+#brief-title{font-size:15px}.sheet button,.sheet select,#brief-go,#brief-trial,#brief-summary,#brief-count{font-size:11px;padding:5px 8px;min-height:0}
+#roster{gap:6px;padding:8px}#roster .slot{padding:6px;gap:2px}
+#brief-detail{padding:10px;gap:5px}#brief-detail canvas{max-height:20vh}
+#brief-detail strong{font-size:15px}#brief-detail b,#brief-detail p{font-size:11px}#brief-detail p:last-child{padding-top:5px}
+.slot strong{font-size:12px}.slot small,.slot span,#brief-detail small{font-size:10px}
+#brief-body{grid-template-columns:3fr 1.12fr}#battle-status{font-size:9px}
+#flight .upgrade-card .recipe{font-size:9px}
+}
+@media(max-height:390px){#roster canvas{max-height:13vh}#brief-detail canvas{max-height:16vh}#roster .slot{padding:4px}#roster{gap:4px}}
+@media(max-width:660px){#brief-count,#brief-summary{display:none}#brief-back,#brief-go{margin-left:auto}#roster{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px) and (orientation:portrait){#brief-title{display:none}#brief-body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#brief-detail canvas{display:none!important}}
+
+
+#roster .slot{height:max-content;touch-action:pan-y}
+#roster .slot>*{flex-shrink:0}
+#brief-detail>*{flex-shrink:0}
+#briefing .slot canvas{height:min(15vh,105px)}
+#trial-kit{color:#ffc77c}
+@media(max-height:450px){
+ #briefing .slot canvas{height:12vh}
+ #briefing .slot small,#briefing .slot span{font-size:10px;line-height:1.15}
+ #briefing .slot strong{line-height:1.25}
+ #briefing .slot{padding:4px}
+ #brief-detail canvas{height:15vh}
+ #brief-detail{padding:7px}
+}
+@media(max-width:830px){#brief-summary{display:none}#brief-go{margin-left:auto}}

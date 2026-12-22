@@ -31,7 +31,7 @@ enemies=[
  ('击毁敌方运输机补满弹药、清空炮温并修复 15 点。','高翼货舱、尾部舱门。','M06 U12'),
  ('360 米内友军移动速度提升 15%，攻速提升 30%。','白色机身，背部长短通信天线。','U12'),
  ('浮出 6 秒并发射导弹，下潜 8 秒后再次出现。','深灰艇身、指挥塔和潜望镜。','U11'),
- ('开局距离约 285 米。击毁后加 3000 分并立即获胜。','双起飞跑道、引导灯、地面机库、通信塔与雷达阵列。','U12 E11 E14')
+ ('开局距离约 285 米。现由九处可破坏设施与主指挥中心组成，下图为旧一体式模型。击毁后加 3000 分并立即获胜。','双起飞跑道、引导灯、地面机库、通信塔与雷达阵列。','U12 E11 E14 H01')
 ]
 enemy_keys='fighter fast tank striker hunter drone base gunboat base2 warship base3 base4 carrier base5 jammer awacs bomber ew stealth heli cargo command sub hq'.split()
 def stable(keys,items):

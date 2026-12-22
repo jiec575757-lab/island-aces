@@ -18,7 +18,7 @@ function fixture(autoFire=false){
   const step=seconds=>{for(let i=0;i<Math.round(seconds/.02);i++)c.step(.02)}
   const park=()=>c.targets.forEach(a=>{if(a.hostile)Object.assign(a,{takeoff:null,x:650+a.id*2,y:50,z:a.marine?2:110,speed:0,shot:999,sam:999,rocket:999,laserClock:999,launchClock:999})})
   const grant=id=>{wanted=id;c.awardXP(c.state.xpNext-c.state.xp);c.chooseUpgrade(id);park()}
-  c.start('hard');c.targets.push(c.targets.shift());return{c,p,events,step,park,grant}
+  c.start('hard');c.targets.push(c.targets.shift());for(const a of c.installations)a.x+=1000;return{c,p,events,step,park,grant}
 }
 function place(f,type,position={}){
   const def=ENEMIES[type],a={...def,type,id:200+f.c.targets.length,x:0,y:-220,z:def.ground||def.marine?2:f.p.z,

@@ -98,7 +98,7 @@ export function createFlightAudio(){
       mix();return true
     }catch{return false}
   }
-  function step({boost=0,speed=92,combat=false,paused=false}={}){
+  function step({boost=0,speed=92,combat=false,paused=false,score=null,phase=1,stage=0}={}){
     running=!paused;mix();if(!ctx||!unlocked)return
     awardBus.gain.setTargetAtTime(enabled?.55:0,ctx.currentTime,.02)
     const now=ctx.currentTime,load=Math.max(0,Math.min(1,(speed-50)/180)),rpm=43+load*14+boost*9
@@ -116,11 +116,13 @@ export function createFlightAudio(){
     }
     if(!running||!music){nextNote=now+.1;return}
     if(nextNote<now-.4)nextNote=now+.05
-    const melody=[0,7,12,7,3,10,14,10,5,12,17,12,3,10,15,10],tempo=combat?.19:.26
+    const melody=[0,7,12,7,3,10,14,10,5,12,17,12,3,10,15,10],tempo=score?[.158,.185,.166,.139,.199,.149,.208,.134][stage]/(1+.065*(phase-1)):combat?.19:.26
     while(nextNote<now+.12){
-      const bar=Math.floor(beat/16)%4,root=[45,48,41,43][bar],midi=root+12+melody[beat%16],frequency=440*2**((midi-69)/12)
+      const bar=Math.floor(beat/16)%4,root=score?score[bar]:[45,48,41,43][bar],midi=root+12+(score?score[4+beat%8]:melody[beat%16]),frequency=440*2**((midi-69)/12)
       tone(frequency,nextNote,tempo*.85,.12,'triangle');if(beat%4===0)tone(440*2**((root-69)/12),nextNote,tempo*3,.16,'triangle')
       if(combat&&beat%2===0)tone(90,nextNote,.1,.1,'sine',musicBus,35)
+      if(score&&beat%4===2)tone(frequency*.5,nextNote,tempo*1.7,.056,'square')
+      if(score&&phase>=2&&beat%4===3)tone(frequency*2,nextNote,tempo*.48,.042,'triangle')
       notes++;beat++;nextNote+=tempo
     }
   }

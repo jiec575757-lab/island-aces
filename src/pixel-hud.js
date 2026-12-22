@@ -45,16 +45,16 @@ export function createPixelHud(canvas){
     const heat=Math.floor(s.heat||0),tracking=s.tracking||0
     const alert=s.threat?'MSL':s.locked?'LOCK':s.detected?'SCAN':''
     const mode=s.stats.wingCount?['FOLLOW','DEF','ATK'][s.wingMode]:''
-    const hp=Math.ceil(s.hp),ammo=Math.floor(s.ammo),xp=Math.floor(s.xp),speed=Math.round(s.speed||0),signature=[hp,ammo,s.level,xp,s.xpNext,speed,heat,s.hot,tracking,alert,mode].join('/')
+    const hp=Math.ceil(s.hp),ammo=Math.floor(s.ammo),xp=Math.floor(s.xp),speed=Math.round(s.speed||0),signature=[hp,s.maxHp,ammo,s.level,xp,s.xpNext,speed,heat,s.hot,tracking,alert,mode].join('/')
     if(signature===previous)return;previous=signature;ctx.clearRect(0,0,canvas.width,canvas.height)
-    text(`HP ${hp}/100`,2,2,hp>30?'#b8f0cf':'#ff9272');text(`AMMO ${ammo}/${s.stats.ammoMax}`,88,2,'#c1e4ed')
+    text(`HP ${hp}/${s.maxHp||100}`,2,2,hp>30?'#b8f0cf':'#ff9272');text(`AMMO ${ammo}/${s.stats.ammoMax}`,88,2,'#c1e4ed')
     text(`LV ${String(s.level).padStart(2,'0')}`,2,15,'#ffda91');text(`XP ${xp}/${s.xpNext}`,88,15,'#ffda91')
     text(`SPD ${String(speed).padStart(3,'0')}`,2,28,'#bfece7')
     text('HEAT '+(s.hot?'HOT ': '')+heat+'%',88,28,s.hot?'#ff734a':heat>70?'#ffc370':'#bfece7')
     text('TRK '+String(tracking).padStart(2,'0')+' '+alert,2,41,s.threat||s.locked?'#ff8969':tracking?'#ffd780':'#b8f0cf')
     if(mode)text('WING '+mode,88,41,'#bfece7')
     canvas.dataset.heat=heat;canvas.dataset.tracking=tracking;canvas.dataset.alert=alert
-    canvas.setAttribute('aria-label',`血量 ${hp}/100，弹药 ${ammo}/${s.stats.ammoMax}，等级 ${s.level}，经验 ${xp}/${s.xpNext}，速度 ${speed}，炮温 ${heat}%，跟踪 ${tracking}，${s.alert||"安全"}`)
+    canvas.setAttribute('aria-label',`血量 ${hp}/${s.maxHp||100}，弹药 ${ammo}/${s.stats.ammoMax}，等级 ${s.level}，经验 ${xp}/${s.xpNext}，速度 ${speed}，炮温 ${heat}%，跟踪 ${tracking}，${s.alert||"安全"}`)
     canvas.dataset.hp=hp;canvas.dataset.ammo=ammo;canvas.dataset.level=s.level;canvas.dataset.xp=xp
     canvas.dataset.speed=speed
   }
