@@ -9,7 +9,7 @@ let browser
     page.on('pageerror',e=>errors.push(`${size.width}x${size.height}: ${e.message}`))
     page.on('response',r=>{if(r.status()>=400)bad.push({url:r.url(),status:r.status()})})
     page.on('request',r=>{if(!r.url().startsWith(base)&&!r.url().startsWith('data:'))external.push(r.url())})
-    await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(900)
+    await page.clock.install();await page.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await page.clock.runFor(900)
     const font=await page.evaluate(async()=>{await document.fonts.ready;return{family:getComputedStyle(document.documentElement).fontFamily,button:getComputedStyle(document.querySelector('#combat-toggle')).fontFamily,status:document.fonts.check('12px "Island Pixel"'),faces:[...document.fonts].map(f=>({family:f.family,status:f.status,weight:f.weight}))}})
     assert.match(font.family,/Island Pixel/);assert.match(font.button,/Island Pixel/);assert.equal(font.status,true);assert.ok(font.faces.every(f=>f.status==='loaded'))
     await page.screenshot({path:path.join(out,`pixel-font-menu-${size.width}x${size.height}.png`)})
@@ -32,7 +32,7 @@ let browser
   }
   const page=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true})
   await page.addInitScript(()=>{let seed=1729;Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}})
-  page.on('pageerror',e=>errors.push(e.message));await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(900);await page.locator('#combat-toggle').click()
+  page.on('pageerror',e=>errors.push(e.message));await page.clock.install();await page.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await page.clock.runFor(900);await page.locator('#combat-toggle').click()
   await page.evaluate(()=>flightLab.setPaused(true))
   const session=await page.context().newCDPSession(page);await session.send('DOM.enable');await session.send('CSS.enable')
   const actualFonts=async selector=>{const {root}=await session.send('DOM.getDocument'),{nodeId}=await session.send('DOM.querySelector',{nodeId:root.nodeId,selector});return(await session.send('CSS.getPlatformFontsForNode',{nodeId})).fonts}

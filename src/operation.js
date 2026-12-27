@@ -1,3 +1,5 @@
+import {afloat,navigate,hull} from './ocean.js'
+import {HQ_SCALE as H,BOSS_SCALE as B,MAIN_DECK} from './battle-scale.js'
 import {facilities} from './campaign.js'
 const hypot=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),dir=(p,q)=>Math.atan2(q.x-p.x,p.y-q.y)
 const offset=(p,yaw,d)=>({x:p.x+Math.sin(yaw)*d,y:p.y-Math.cos(yaw)*d})
@@ -7,45 +9,57 @@ export function operation(api){
  const {key}=region
  const fixed=[],props=[],bosses=[],timed=[]
  const center=(x,y)=>({x:base.x+x*Math.cos(base.yaw)-y*Math.sin(base.yaw),y:base.y+x*Math.sin(base.yaw)+y*Math.cos(base.yaw)})
- base.model='core';base.hitRadius=20;base.height=68;base.targetId='core'
+ base.model='core';base.hitRadius=20*H;base.height=68*H;base.targetId='core'
  const deck={...base,model:'pad',decor:true,hostile:false,priority:false}
  const sites=facilities.map((f,i)=>{
-  const a={...center(f.x,f.y),...{name:f.name,targetId:f.key,hp:f.hp,maxHp:f.hp},type:'facility',id:-1-i,hostile:true,ground:true,model:i<2?'strip':f.key,yaw:base.yaw,
-    hitRadius:f.r,z:base.z+8.1,height:i<2?4:19,age:0,dead:false}
+  const a={...center(f.x*H,f.y*H),...{name:f.name,targetId:f.key,hp:f.hp,maxHp:f.hp},type:'facility',id:-1-i,hostile:true,ground:true,model:i<2?'strip':f.key,yaw:base.yaw,
+    hitRadius:f.r*H,z:base.z+4*MAIN_DECK+.5,height:(i<2?4:19)*H,age:0,dead:false}
   fixed.push(a);return a
  })
  const by=Object.fromEntries(sites.map(a=>[a.targetId,a]))
  const alive=id=>!by[id]?.dead
  let phase=1,clock=0,active=false,tick=0,nextAir=9,nextAA=7,nextSAM=12,nextSpecial=5,fire=0,heatAt=0,finale=false
- const water=(size,turn=0)=>{
-  for(let r=245;r<=610;r+=28)for(let i=0;i<60;i++){
+ const water=(size,turn,model)=>{
+  for(let r=272;r<=(s.fieldSize?1350:660);r+=28)for(let i=0;i<60;i++){
    const p=offset(base,turn+2.399*i,r)
-   if([0,1,2,3,4,5,6,7].every(j=>{const v=offset(p,j*Math.PI/4,size);return !scene.isLand?.(v.x,v.y)})&&!scene.isLand?.(p.x,p.y)&&bosses.every(a=>hypot(a,p)>85))return p
+   if(afloat(scene,p.x,p.y,base.yaw,hull({model}),!!s.fieldSize)&&bosses.every(a=>hypot(a,p)>size*2+35))return p
   }
   return null
  }
  function landscape(){
-  if(!region.id)return
-  for(let j=0;j<62;j++){
-   const p=offset(base,2.399*j,155+(j*81)%465),land=scene.isLand?.(p.x,p.y)
+  const island=(x,y)=>scene.isLand?.(x,y)
+  const clutter=[]
+  for(let j=0;j<152;j++){
+   const p=offset(base,2.399*j,190+(j*81)%565),land=island(p.x,p.y)
+   const z=scene.groundAt(p.x,p.y),coast=land&&z<8
    let model
-   if(key==='sky'&&!land)model='ice'
-   if(key==='dive'&&!land)model='reef'
+   if(key==='sea'&&coast)model='palms'
+   if(key==='sea'&&!land&&j%17===0)model='buoy'
+   if(key==='sky'&&!land)model=j%3?'floe':'ice'
+   if(key==='twin'&&land&&z>3)model='mesa'
+   if(key==='dive'&&!land)model=j%8?'reef':'buoy'
    if(key==='lava'&&land)model='vent'
    if(key==='city'&&land)model=j%4===0?'bridge':'block'
    if(key==='night'&&land&&j%3===0)model='light'
-   if(model)props.push({...p,z:scene.groundAt(p.x,p.y)-1,yaw:0,model,decor:true,unitScale:model==='block'?1.5+j%5*.43:model==='bridge'?2:.45+(j%6)*.17})
+   if(key==='storm')model=coast?'breakwater':!land&&j%8===0?'buoy':null
+   if(!model||clutter.some(a=>hypot(p,a)<(model==='light'?125:59)))continue
+   const scale=model==='block'?1.5+j%5*.43:model==='bridge'?2:model==='mesa'?.8+(j%4)*.26:.55+(j%6)*.16
+   const site={...p,z:z-(land?1:0),yaw:key==='city'?(j%8?0:Math.PI/2):j*.73,model,decor:true,unitScale:scale}
+   props.push(site);clutter.push(site)
+   if(clutter.length>=38)break
   }
  }
  landscape()
  function addBoss(mode,i=0){
   const sky=['sky','city','night'].includes(mode),land=mode==='lava'||mode==='ground'
-  const anchor=sky?offset(base,base.yaw,172):land?offset(base,base.yaw+Math.PI,184):water(68,base.yaw+1+i*1.7)
+  const model=key==='storm'?(phase===1?'boss7':phase===2?'stormSea':'stormSky'):'boss'+region.id
+  let anchor=sky?offset(base,base.yaw,172):land?offset(base,base.yaw+Math.PI,246):water(68*B,base.yaw+1+i*1.7,model)
   if(!anchor)return
   const p={...anchor,z:sky?136:land?scene.groundAt(anchor.x,anchor.y)+1:3}
-  const model=key==='storm'?(phase===1?'boss7':phase===2?'boss0':'boss5'):'boss'+region.id
-  const a={...p,id:-31-i,type:'boss',mode,hostile:true,elite:true,targetId:'boss'+i,priority:true,age:0,model,name:region.boss+(key==='twin'?[' · 左舷',' · 右舷'][i]:''),ground:land,marine:!sky&&!land,water:[64,30],yaw:base.yaw,height:sky?12:land?55:25,hitRadius:sky?33:land?35:33,hp:base.hp,maxHp:base.maxHp,origin:p}
-  if(land)scene.prepareField?.({...a,type:'base4'})
+  const a={...p,id:-31-i,type:'boss',mode,hostile:true,elite:true,targetId:'boss'+i,priority:true,age:0,model,name:region.boss+(key==='twin'?[' · 左舷',' · 右舷'][i]:''),ground:land,marine:!sky&&!land,water:hull({model}),yaw:base.yaw,height:(sky?12:land?55:25)*B,hitRadius:(land?35:33)*B,hp:base.hp,maxHp:base.maxHp,origin:p}
+  if(land){
+    for(let j=props.length-1;j>=0;j--)if(hypot(props[j],p)<115)props.splice(j,1)
+    scene.prepareField?.({...a,type:'base4',hitRadius:66});a.z=scene.groundAt(a.x,a.y)+1}
   if(mode==='lava')for(let j=0;j<48;j++){
     const q=offset(a,j*Math.PI/24,86)
     props.push({...q,z:scene.groundAt(q.x,q.y),model:'magma',yaw:j*Math.PI/24,decor:true})
@@ -65,7 +79,7 @@ export function operation(api){
   sound('thunder',base)
  }
  function warn(a,to,kind,n){
-  const fx={x:a.x,y:a.y,z:a.z+16,kind:'laser-warn',end:to,life:1.45,maxLife:1.45,enemy:true}
+  const fx={x:a.x,y:a.y,z:a.z+16*B,kind:'laser-warn',end:to,life:1.45,maxLife:1.45,enemy:true}
   if(kind==='laser')api.effects().push(fx)
   else api.effects().push({...to,kind:'danger',life:1.45,maxLife:1.45,size:38})
   timed.push({at:s.elapsed+1.45,from:a,to,kind,n,fx})
@@ -73,8 +87,8 @@ export function operation(api){
  function sabotage(a){
   if(a.dead)return
   a.hp=0;a.dead=true
-  props.push({...a,decor:true,hostile:false,dead:false,model:'wreck',unitScale:1.42,ruin:true})
-  if(a.model==='strip')for(let i of [-1,1])props.push({...offset(a,a.yaw,49*i),z:a.z,yaw:a.yaw,model:'wreck',ruin:true,decor:true})
+  props.push({...a,decor:true,hostile:false,dead:false,model:'wreck',unitScale:1.42*H,ruin:true})
+  if(a.model==='strip')for(let i of [-1,1])props.push({...offset(a,a.yaw,49*H*i),z:a.z,yaw:a.yaw,model:'wreck',ruin:true,decor:true})
   blast(a,26);sound('explosion',a)
   s.destroyed.push(a.targetId);s.score+=300;s.kills++
   if(s.target===a.targetId)s.target='core'
@@ -83,8 +97,8 @@ export function operation(api){
     for(const e of api.effects())if(e.kind==='laser-warn')e.life=0
   }
   if(a.targetId==='ammo'){
-    for(const t of [...sites,base].filter(t=>!t.dead&&hypot(t,a)<150))
-      timed.push({at:s.elapsed+.12+hypot(t,a)/133,kind:'chain',to:t})
+    for(const t of [...sites,base].filter(t=>!t.dead&&hypot(t,a)<150*H))
+      timed.push({at:s.elapsed+.12+hypot(t,a)/(133*H),kind:'chain',to:t})
   }
   if(a.targetId==='fuel'){fire=16;heatAt=0}
   emit('sabotage',{key:a.targetId,text:facilities.find(f=>f.key===a.targetId).desc})
@@ -94,7 +108,7 @@ export function operation(api){
   if(base.dead||finale)return
   tick+=dt
   for(const a of props)if(a.ruin)a.age=(a.age||0)+dt
-  if(!active&&(s.wave>=3||base.hp<=base.maxHp*.9))deploy()
+  if(!active&&(!s.fieldSize||s.found)&&(s.wave>=3||base.hp<=base.maxHp*.9))deploy()
   const ratio=base.hp/base.maxHp,newPhase=ratio<=.33?3:ratio<=.66?2:1
   if(active&&phase!==newPhase){
     phase=newPhase;s.phase=phase
@@ -108,7 +122,7 @@ export function operation(api){
     fire-=dt;heatAt-=dt
     if(heatAt<=0){
       heatAt=.5;blast({...by.fuel,z:by.fuel.z+11},21)
-      for(const a of [...sites,...api.actors()])if(live(a)&&hypot(a,by.fuel)<=92&&a.z<69)hit(a,a===base?5:4,false,true)
+      for(const a of [...sites,...api.actors()])if(live(a)&&hypot(a,by.fuel)<=92*(a.targetId?H:1)&&a.z<69)hit(a,a===base?5:4,false,true)
       if(hypot(p,by.fuel)<70&&p.z<58)damage(4,by.fuel)
     }
   }
@@ -118,7 +132,13 @@ export function operation(api){
     if(s.over)return
     if(t.kind==='chain'&&!t.to.dead){blast(t.to,33);sound('explosion',t.to);hit(t.to,t.to===base?230:94,false,true)}
     if(t.kind==='laser'&&alive('power')&&!t.from.dead&&!t.from.stun)api.laser(t.fx,t.to,true,11,p)
-    if(t.kind==='bomb'&&!t.from.dead){blast(t.to,32);sound('explosion',t.to);if(hypot(p,t.to)<39&&Math.abs(p.z-t.to.z)<56)damage(12,t.to)}
+    if(t.kind==='bomb'&&!t.from.dead){
+      const z=scene.groundAt(t.to.x,t.to.y)
+      if(t.to.z-z>20)blast(t.to,32)
+      else blast({...t.to,medium:scene.isLand?.(t.to.x,t.to.y)?'soil':'water',z},32)
+      sound('explosion',t.to)
+      if(hypot(p,t.to)<39&&Math.abs(p.z-t.to.z)<56)damage(12,t.to)
+    }
   }
   if(base.dead||s.over)return
   const canSee=!api.hidden()&&hypot(base,p)<(alive('sensor')?560:364)
@@ -137,24 +157,24 @@ export function operation(api){
   clock+=dt
   const hidden=api.hidden()
   for(const a of bosses){
-    a.hp=base.hp;a.age+=dt
+    a.hp=base.hp;a.age+=dt;a.phase=phase
     if(a.stun>0)continue
     if(a.marine){
-      const angle=a.yaw+dt*.08,goal=offset(a,angle,dt*(10+3*phase))
-      if(hypot(goal,base)>585||[0,1,2,3].some(i=>{const q=offset(goal,angle+Math.PI*i/2,i%2?24:52);return scene.isLand?.(q.x,q.y)}))a.yaw+=dt*.75
-      else{a.yaw=angle;Object.assign(a,goal)}
+      const far=hypot(a,base)>Math.max(585,hypot(a.origin,base)+90)
+      const delta=dir(a,base)-a.yaw
+      navigate(scene,a,far?Math.sin(delta)*dt*.75:dt*.08,dt*(10+3*phase),dt,!!s.fieldSize)
     }else if(!a.ground){
       const k=clock*(.18+phase*.04)
-      a.x=base.x+Math.sin(k)*169;a.y=base.y-Math.cos(k)*169;a.yaw=k+Math.PI/2;a.z=138+Math.sin(k*2)*20
+      a.x=base.x+Math.sin(k)*169;a.y=base.y-Math.cos(k)*169;a.yaw=k+Math.PI/2;a.z=p.levelFlight?p.z:138+Math.sin(k*2)*20
     }
-    a.submerged=key==='dive'&&clock%13>9;a.masked=key==='night'&&clock%10>6
+    a.submerged=key==='dive'&&clock%13>9;a.masked=key==='night'&&clock%10>6&&hypot(p,a)>210
     if(a.submerged)continue
     if(a.ground&&key==='lava'&&Math.abs(hypot(p,a)-86)<21&&p.z<55)damage(8,a)
   }
   const boss=bosses[0]
   if(key==='twin'&&s.linkShield>0&&bosses.length===2){
     const link=bosses[1]
-    api.effects().push({kind:'laser',orbital:true,x:boss.x,y:boss.y,z:boss.z+30,end:{x:link.x,y:link.y,z:link.z+30},life:dt+.008,maxLife:dt+.008})
+    api.effects().push({kind:'laser',orbital:true,x:boss.x,y:boss.y,z:boss.z+30*B,end:{x:link.x,y:link.y,z:link.z+30*B},life:dt+.008,maxLife:dt+.008})
   }
   if((key==='sky'||key==='sea')&&clock>=nextAir&&!boss.stun){
     spawnFighter(boss,key==='sky'?'drone':'fighter')
@@ -164,7 +184,7 @@ export function operation(api){
   if(clock>=nextSpecial){
     for(const a of bosses){
       if(a.submerged||a.stun||hidden||hypot(p,a)>(alive('sensor')?800:520))continue
-      let m={...a,z:a.z+15}
+      let m={...a,z:a.z+15*B}
       if(a.mode==='city'||(key==='storm'&&phase===3)){
         if(alive('power'))for(let n=-phase;n<=phase;n++)warn(a,{...offset(p,p.yaw+Math.PI/2,30*n),z:p.z},'laser')
         sound('jam',a)
@@ -190,7 +210,7 @@ export function operation(api){
  }
  function selected(){return [base,...fixed,...bosses].find(a=>a.targetId===s.target&&!a.dead)}
  function paint(){
-  const out=[deck,...props,...fixed.filter(a=>!a.dead),...bosses.filter(a=>!a.dead&&!a.submerged&&!a.masked)]
+  const out=[deck,...props.filter(t=>t.ruin||t.model==='magma'||(!bosses.some(a=>a.marine&&hypot(a,t)<104)&&!base.sites?.some(v=>hypot(v,t)<112))),...fixed.filter(a=>!a.dead),...bosses.filter(a=>!a.dead&&!a.submerged&&!a.masked)]
   const target=selected()
   for(const a of [base,...fixed,...bosses])a.focus=a===target
   return out
@@ -200,5 +220,5 @@ export function operation(api){
   s.ending=[base,...bosses,...sites.filter(a=>!a.dead)].map(({x,y,z})=>({x,y,z}))
   for(const a of bosses)a.dead=true
  }
- return {update,alive,sabotage,paint,finish,covers,selected,bosses,sites,base,get targets(){return [...fixed,...bosses]},get active(){return active}}
+ return {deck,update,alive,sabotage,paint,finish,covers,selected,bosses,sites,base,get targets(){return [...fixed,...bosses]},get active(){return active}}
 }

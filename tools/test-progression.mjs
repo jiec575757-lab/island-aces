@@ -14,7 +14,7 @@ const checks=[]
 function fixture(autoFire=false){
   const p={x:0,y:0,z:110,yaw:0,pitch:0,roll:0,speed:0},events=[];let wanted='rapid'
   const scene={get telemetry(){return{...p}},groundAt(){return 0},isLand(x){return x<60},restart(){},setCombat(){},setCombatFlight(){}}
-  const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=> (UPGRADES.findIndex(u=>u.id===wanted)+.1)/UPGRADES.length,{autoFire})
+  const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=> (UPGRADES.findIndex(u=>u.id===wanted)+.1)/(UPGRADES.filter(u=>!u.single&&(c.state.level>3||u.id!=='amp')).length),{autoFire})
   const step=seconds=>{for(let i=0;i<Math.round(seconds/.02);i++)c.step(.02)}
   const park=()=>c.targets.forEach(a=>{if(a.hostile)Object.assign(a,{takeoff:null,x:650+a.id*2,y:50,z:a.marine?2:110,speed:0,shot:999,sam:999,rocket:999,laserClock:999,launchClock:999})})
   const grant=id=>{wanted=id;c.awardXP(c.state.xpNext-c.state.xp);c.chooseUpgrade(id);park()}
@@ -31,11 +31,11 @@ function place(f,type,position={}){
   checks.push('All 23 enemy types scheduled through the siege production cycle')
 }
 {
-  const f=fixture();f.park();for(let level=2;level<=5;level++)f.grant('shield')
+  const f=fixture();f.park();for(let level=2;level<=5;level++)f.grant('armor')
   const countTanks=()=>f.c.targets.filter(a=>a.type==='tank'&&!a.dead).length
   while(countTanks()<ENEMY_LIMITS.tank)place(f,'tank',{x:620+countTanks()*10})
   const tanks=f.c.targets.filter(a=>a.type==='tank'&&!a.dead),wounded=tanks[0];wounded.hp=7;wounded.zone=null
-  f.grant('shield');assert.equal(wounded.hp,7);assert.equal(wounded.maxHp,16);assert.equal(wounded.grade,6)
+  f.grant('armor');assert.equal(wounded.hp,7);assert.equal(wounded.maxHp,16);assert.equal(wounded.grade,6)
   Object.assign(wounded,{x:2000,y:0});f.step(.02)
   assert.equal(wounded.type,'tank');assert.equal(wounded.hp,7);assert.equal(wounded.x,2000)
   assert.ok(f.c.targets.includes(wounded))
@@ -178,7 +178,7 @@ function place(f,type,position={}){
     place(f,type,{x:0,y:0,z:def.ground||def.marine?2:f.p.z})
     f.step(.02);assert.equal(f.c.state.hp,100-def.contact,type+' collision damage')
   }
-  const f=fixture();for(const passive of ['wingman','shield','rapid','damage','regen'])f.grant(passive)
+  const f=fixture();for(const passive of ['wingman','armor','rapid','damage','speed'])f.grant(passive)
   f.step(.04);const ally=f.c.targets.find(a=>a.type==='ally'),stats=f.c.state.stats
   assert.equal(ally.hp,20);assert.equal(ally.shield,stats.shieldMax*.2);assert.equal(ally.ammo,stats.ammoMax*.2)
   place(f,'tank',{x:70,y:-150});f.step(.02)
@@ -188,7 +188,7 @@ function place(f,type,position={}){
 }
 {
   const f=fixture();f.park()
-  for(const id of ['rapid','speed','damage','shield','crit','wingman'])f.grant(id)
+  for(const id of ['rapid','speed','damage','armor','crit','wingman'])f.grant(id)
   f.step(.04)
   const jammer=place(f,'jammer',{x:0,y:-220,shot:999})
   f.step(.02)
@@ -196,17 +196,16 @@ function place(f,type,position={}){
   assert.equal(f.c.state.jammed,true);assert.equal(disabled.length,5);assert.equal(new Set(disabled).size,5)
   assert.ok(disabled.every(id=>f.c.state.ranks[id]>0))
   assert.equal(f.c.state.stats.damage,disabled.includes('damage')?1:1.25)
-  assert.equal(f.c.state.stats.shieldMax,disabled.includes('shield')?0:30)
+  assert.equal(f.c.state.stats.armor,disabled.includes('armor')?0:.1)
   assert.equal(f.c.state.stats.critChance,disabled.includes('crit')?0:.1)
   assert.equal(f.c.targets.some(a=>a.type==='ally'&&!a.dead),!disabled.includes('wingman'))
   f.step(.2);assert.deepEqual(f.c.state.suppressed,disabled,'The selected passive types stay stable while inside the same field')
   f.step(2);assert.ok(f.c.damage(10))
-  const lostShield=disabled.includes('shield')
-  assert.equal(f.c.state.hp,lostShield?90:100)
+  assert.equal(f.c.state.hp,90)
   f.p.y=jammer.y+jammer.jamRadius+1;f.step(.02)
   assert.equal(f.c.state.jammed,false);assert.deepEqual(f.c.state.suppressed,[])
-  assert.equal(f.c.state.stats.damage,1.25);assert.equal(f.c.state.stats.shieldMax,30);assert.equal(f.c.state.stats.critChance,.1)
-  assert.equal(f.c.state.shield,lostShield?30:20)
+  assert.equal(f.c.state.stats.damage,1.25);assert.equal(f.c.state.stats.armor,.1);assert.equal(f.c.state.stats.critChance,.1)
+  assert.equal(f.c.state.shield,0)
   assert.equal(f.c.targets.filter(a=>a.type==='ally'&&!a.dead).length,1)
   f.p.y=0;f.step(.02);assert.equal(f.c.state.suppressed.length,5)
   jammer.dead=true;f.step(.02);assert.equal(f.c.state.jammed,false)

@@ -1,5 +1,12 @@
-import {UNIT_MODELS} from './unit-models.js'
-import {regions} from './campaign.js'
+import {modelNames,strategicHull} from './strategic-models.js'
+import {blueFleet} from './blue-fleet.js'
+import {specialModel} from './special-models.js'
+import {coastModel} from './coast.js'
+import {HQ_SCALE,BOSS_SCALE} from './battle-scale.js'
+import {terrainProp} from './auxiliary.js?v=3.8.2'
+import {fitBuilding} from './airfield-detail.js'
+import {UNIT_MODELS} from './unit-models.js?v=3.8.2'
+import {capitalShip,capitalScale} from './capital-ships.js'
 const D=[44,51,64],K=[21,28,39],G=[89,102,115],L=[161,178,183],Y=[255,191,70],O=[239,76,32],T=[66,217,213],W=[225,225,198]
 export const structures={},sizes={}
 function model(id,scale,make){
@@ -60,74 +67,27 @@ for(const key of ['sensor','power','ammo','fuel','repair','aa','silo','wreck','v
   }
  })
 }
-function copy(b,id,x,y,z,tint=false){
- for(const [u,v,w,c] of UNIT_MODELS[id])b(u+x,v+y,w+z,1,1,1,tint&&c[0]>140?[128,89,157]:c)
+for(const [id,scale] of Object.entries(capitalScale)){
+ structures[id]=capitalShip(id)
+ sizes[id]=scale
 }
-for(const {id,key} of regions)model('boss'+id, [1.55,1.9,1.28,1.6,2,2,2,1.55][id], b=>{
- if(key==='sea'||key==='twin'){
-  copy(b,'carrier',0,0,0)
-  for(const s of [-1,1]){b(16*s-4,-34,2,9,68,6,D);for(let y=-27;y<=28;y+=18)gun(b,16*s,y,8)}
-  if(key==='twin'){
-    for(const s of [-1,1]){
-      b(s*18-5,-33,13,11,68,2,G)
-      for(let y=-32;y<=30;y+=6)b(18*s,y,15,1,3,1,T)
-      b(s*18-5,-32,15,1,63,1,L);b(s*18+5,-32,15,1,63,1,L)
-    }
-    for(let y of [-21,20]){b(-18,y,15,37,4,2,D);b(-13,y,17,27,1,1,T)}
-    b(-4,11,15,9,8,9,L);b(-5,10,21,11,10,2,T)
-  }
- }else if(key==='sky'||key==='city'||key==='night'){
-  copy(b,key==='night'?'stealth':'bomber',0,0,0,key==='night')
-  for(let s of [-1,1]){
-    for(let i=5;i<39;i++){let f=key==='night'?Math.floor(i*.8)-14:Math.floor(i*.23)-10;b(i*s,f,0,1,Math.max(6,23-Math.floor(i*.38)),3,i%8===0?L:key==='night'?K:G)}
-    for(let i=10;i<36;i+=10){b(i*s-3,-5,0,7,24,5,D);b(i*s-2,19,1,5,1,3,key==='city'?T:O);b(i*s,-6,5,1,17,1,Y)}
-    if(key==='city')for(let j=-10;j<12;j+=6)b(s*7,j,7,7,2,3,T)
-  }
-  b(-4,-5,4,9,13,6,G);b(-5,-6,10,11,15,1,L);b(-4,-7,8,9,1,2,T)
-  if(key==='sky'){
-    for(let s of [-1,1]){
-      b(s*20-6,-18,6,13,38,2,L);b(s*20-5,-17,8,11,36,1,D)
-      for(let j=-16;j<19;j+=6)b(20*s,j,9,1,3,1,Y)
-      b(s*20-6,15,2,13,5,4,G);b(s*20-5,20,3,11,1,2,O)
-    }
-    b(-3,2,11,7,9,1,Y)
-  }
-  if(key==='city'){
-    b(-1,-2,10,3,4,7,D)
-    for(let x=-15;x<=15;x++){
-      const w=Math.round(Math.sqrt(240-x*x)*.64)
-      b(x,-w,16,1,w*2,2,T);b(x,-w,18,1,w*2,1,L)
-      if(w>4)b(x,-w+3,19,1,w*2-6,1,G)
-    }
-    for(let x of [-36,-24,24,36]){b(x-1,0,2,3,4,11,L);b(x-1,0,13,3,4,3,T)}
-  }
- }else if(key==='dive'){
-  copy(b,'sub',0,0,0)
-  for(let s of [-1,1]){b(9*s-5,-24,0,11,48,6,D);for(let y=-21;y<22;y+=7){b(9*s-2,y,6,5,5,1,K);b(9*s-1,y+1,7,3,3,1,O)}}
- }else if(key==='storm'){
-  for(let s of [-1,1]){
-    for(let j of [-1,1]){
-      let x=23*s,y=18*j
-      b(x-7,y-10,0,15,21,8,K);b(x-6,y-9,8,13,19,3,G)
-      for(let i=-9;i<=9;i+=3)b(x-7,y+i,3,15,1,5,D)
-      gun(b,x,y,11)
-    }
-    b(15*s-8,-20,7,17,41,6,D);b(s*14-3,-35,14,7,50,5,G);b(s*14-2,-36,15,5,1,3,T)
-    b(s*14,-34,19,1,43,1,T)
-  }
-  b(-9,-16,8,19,34,12,G);b(-7,-12,20,15,27,5,L);b(-6,-13,22,13,1,2,T)
-  b(-4,2,25,9,12,6,D);gun(b,0,8,31)
-  for(let i=-5;i<=5;i+=2)b(i,-9,25,1,8,1,O)
- }else{
-  for(let n=0;n<5;n++){let d=24-4*n;b(-d,-d,6*n,d*2+1,d*2+1,5,n%2?D:G);b(-d,-d,6*n+5,d*2+1,d*2+1,1,key==='lava'?O:T)}
-  for(let s of [-1,1])for(let j of [-1,1])gun(b,s*19,j*19,10)
-  for(let s of [-1,1])for(let j of [-1,1]){
-    b(s*17-4,j*17-4,8,9,9,11,D);b(s*17-4,j*17-4,16,9,9,1,Y)
-    gun(b,s*17,j*17,19)
-  }
-  b(-4,-4,30,9,9,10,L);b(-5,-5,37,11,11,2,O)
- }
-})
-
-
 model('magma',1.8,b=>{b(-4,-8,0,9,16,2,O);b(-4,-3,2,9,6,1,Y)})
+
+for(const id of ['core','pad','strip','sensor','power','ammo','fuel','repair','aa','silo'])structures[id]=fitBuilding(id,structures[id])
+
+for(const key of ['ice','reef','vent','light','block','bridge','wreck','magma'])structures[key]=terrainProp(key,structures[key])
+
+for(const id of Object.keys(capitalScale))sizes[id]*=BOSS_SCALE
+for(const id of ['pad','core','strip','sensor','power','ammo','fuel','repair','aa','silo'])sizes[id]*=HQ_SCALE
+
+for(const key of ['palms','mesa','floe','buoy','breakwater']){
+ structures[key]=coastModel(key)
+ sizes[key]=1
+}
+
+for(let i=0;i<8;i++)structures['special'+i]=specialModel(i)
+
+Object.assign(structures,blueFleet())
+Object.assign(sizes,{harbor:2,flak:1,frigate:1.05,patrol:.64,cruiser:1,samBlue:1,grid:1,lancer:.63,hammer:.78,medic:.68})
+
+for(const id of Object.keys(modelNames)){structures[id]=strategicHull(id);sizes[id]=id==='blueDrone'?.58:1}

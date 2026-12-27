@@ -1,6 +1,7 @@
+import {skills} from './specials.js'
 import {planes,regions,evolutions,facilities} from './campaign.js'
-import {upgradeById} from './upgrades.js?v=2.8.0'
-import {drawStudy} from './upgrade-preview.js?v=2.8.0'
+import {upgradeById} from './upgrades.js?v=3.8.2'
+import {drawStudy} from './upgrade-preview.js?v=3.8.2'
 const $=id=>document.getElementById(id)
 export function hangar(combat,start,clear){
  const modal=$('briefing'),grid=$('roster'),detail=$('brief-detail'),nav=$('section-nav')
@@ -10,6 +11,7 @@ export function hangar(combat,start,clear){
    if(a){badges=new Set([0,...a.badges]);wins=new Set(a.wins);trial=a.trial!==false;plane=planes[a.plane]?.id||0;map=regions[a.map]?.id||0}
  }catch{}
  const persist=()=>{try{localStorage.setItem('island-aces-28',JSON.stringify({plane,map,trial,badges:[...badges],wins:[...wins]}))}catch{}}
+ if(!trial&&!badges.has(plane))plane=0
  function record(id){
    const n=['','fast','aa','silo','stealth','ammo','sensor','win'].indexOf(id)
    if(id==='win')wins.add(map)
@@ -38,7 +40,7 @@ export function hangar(combat,start,clear){
    }
    let options
    if(tab===0)options=planes.map(a=>({label:a.name,sub:a.role,code:a.code,model:a.id,status:badges.has(a.id)?'已解锁':trial?'试驾':'锁定',
-     info:a.perk,meta:'HP '+a.hp+'　航速 '+Math.round(a.speed*100)+'%',detail:'解锁条件　'+a.unlock}))
+     info:a.perk+'　/　Lv.3 Q '+skills[a.id].name+' · '+skills[a.id].detail,meta:'HP '+a.hp+'　航速 '+Math.round(a.speed*100)+'%',detail:'解锁条件　'+a.unlock}))
    if(tab===1)options=regions.map(a=>({label:a.name,sub:a.boss,code:'ZONE 0'+(a.id+1),status:wins.has(a.id)?'已征服':'',model:'boss'+a.id,
     info:a.climate,meta:a.boss,detail:a.attack,color:a.water}))
    if(tab===2)options=evolutions.map((e,i)=>({label:e.name,sub:e.style+'流',code:'EVO 0'+(i+1),status:active?(s.evolved.includes(e.key)?'已进化':(s.ranks[e.a]?1:0)+(s.ranks[e.b]?1:0)+' / 2'):'',model:plane,evo:e,info:e.desc,
@@ -53,7 +55,7 @@ export function hangar(combat,start,clear){
     }
     selection=Math.max(0,options.findIndex(a=>a.id===s.target))
    }
-   const label=tab===0?'已解锁 '+badges.size+' / 8':tab===1?'已征服 '+wins.size+' / 8':tab===2?'组合进化 09':'战术暂停'
+   const label=tab===0?'已解锁 '+badges.size+' / 8':tab===1?'已征服 '+wins.size+' / 8':tab===2?'组合进化 '+String(evolutions.length).padStart(2,'0'):'战术暂停'
    $('brief-count').textContent=label
    function pick(i){
     const a=options[i];selection=i
@@ -100,5 +102,9 @@ export function hangar(combat,start,clear){
    const opts=['auto',...combat.installations.filter(a=>!a.dead).map(a=>a.targetId)]
    combat.focus(opts[(opts.indexOf(s.target)+1)%opts.length])
  }
- return {open:()=>show(combat.state.active?3:0),close,record,cycle,get kit(){return kit},get plane(){return plane},get map(){return map},get shown(){return !modal.hidden}}
+ function cyclePlane(step){
+   do{plane=(plane+step+planes.length)%planes.length}while(!trial&&!badges.has(plane))
+   persist()
+ }
+ return {cyclePlane,get wins(){return wins.size},get trial(){return trial},open:()=>show(combat.state.active?3:0),close,record,cycle,get kit(){return kit},get plane(){return plane},get map(){return map},get shown(){return !modal.hidden}}
 }

@@ -5,7 +5,7 @@ const base=process.env.ISLAND_URL||'http://127.0.0.1:4293/',out=__dirname+'/../a
 let browser
 ;(async()=>{
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'})
-  const desktop=await browser.newPage({viewport:{width:1280,height:800}});desktop.on('pageerror',e=>errors.push(e.stack));await desktop.clock.install();await desktop.goto(base+'?inspect',{waitUntil:'networkidle'});await desktop.clock.runFor(1000)
+  const desktop=await browser.newPage({viewport:{width:1280,height:800}});desktop.on('pageerror',e=>errors.push(e.stack));await desktop.clock.install();await desktop.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await desktop.clock.runFor(1000)
   assert.equal(await desktop.evaluate(()=>flightLab.audio.state.context),'locked')
   await desktop.locator('#combat-toggle').click();await desktop.waitForFunction(()=>flightLab.audio.state.context==='running');await desktop.clock.runFor(100)
   await desktop.evaluate(()=>flightLab.audio.ready);assert.equal(await desktop.evaluate(()=>flightLab.audio.state.samples),6)
@@ -36,7 +36,7 @@ let browser
   await desktop.locator('#weather-mode').selectOption('fog');await desktop.locator('#settings-close').click();await desktop.clock.runFor(100);await desktop.screenshot({path:out+'/weather-night-fog-desktop.png'})
   checks.push('Day, sunset and night each retain distinct rendered palettes alongside rain/fog; automatic weather changes preserve the chosen time of day and settings explain this')
   for(const size of [{width:844,height:390},{width:390,height:844},{width:667,height:375},{width:740,height:320}]){
-    const p=await browser.newPage({viewport:size,isMobile:true,hasTouch:true});p.on('pageerror',e=>errors.push(e.stack));await p.addInitScript(()=>{DeviceOrientationEvent.requestPermission=async()=> 'granted'});await p.clock.install();await p.goto(base+'?inspect',{waitUntil:'networkidle'});await p.clock.runFor(1000);await p.locator('#combat-toggle').tap();await p.clock.runFor(100)
+    const p=await browser.newPage({viewport:size,isMobile:true,hasTouch:true});p.on('pageerror',e=>errors.push(e.stack));await p.addInitScript(()=>{DeviceOrientationEvent.requestPermission=async()=> 'granted'});await p.clock.install();await p.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await p.clock.runFor(1000);await p.locator('#combat-toggle').tap();await p.clock.runFor(100)
     // Park enemies to observe input and layout without a level-up pausing the fixture.
     await p.evaluate(()=>{flightLab.combat.targets.forEach(a=>Object.assign(a,{hp:1e6,maxHp:1e6,shot:999,sam:999,speed:0}));flightLab.params.followPointer=false;flightLab.scene.setParams(flightLab.params)})
     const layout=await p.evaluate(()=>{const f=document.querySelector('#flight'),box=id=>{const el=document.getElementById(id);return{x:el.offsetLeft,y:el.offsetTop,w:el.offsetWidth,h:el.offsetHeight}},hud=box('combat-hud'),radar=box('radar-wrap');return{hud,radar,identity:getComputedStyle(document.querySelector('.identity')).display,boostParent:document.querySelector('#touch-boost').parentElement.className,view:!!document.querySelector('#touch-view'),stick:!!document.querySelector('#flight-stick'),oldButtons:!!document.querySelector('#touch-up,#touch-down,#touch-left,#touch-right'),speed:document.querySelector('#pixel-hud').dataset.speed,w:f.clientWidth,h:f.clientHeight}})

@@ -6,7 +6,7 @@ let browser
   browser=await chromium.launch({headless:true,executablePath:process.env.ISLAND_BROWSER||'C:/Program Files/Google/Chrome/Application/chrome.exe'})
   for(const mobile of [false,true]){
     const page=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1280,height:800},isMobile:mobile,hasTouch:mobile})
-    page.on('pageerror',e=>errors.push(e.stack));await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(2000);await page.locator('#combat-toggle').click();await page.clock.runFor(100)
+    page.on('pageerror',e=>errors.push(e.stack));await page.clock.install();await page.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await page.clock.runFor(2000);await page.locator('#combat-toggle').click();await page.clock.runFor(100)
     await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now())+100))
     const gate=await page.evaluate(()=>{
       const c=flightLab.combat,s=flightLab.scene;c.start();const p=s.telemetry,t=c.targets[1],put=(a,d)=>Object.assign(t,{x:p.x+Math.sin(p.yaw+a)*d,y:p.y-Math.cos(p.yaw+a)*d,z:p.z,hp:10000,maxHp:10000,speed:0,shot:999,sam:999})

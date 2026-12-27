@@ -1,4 +1,4 @@
-import { decodeJet, JET_W, JET_L, JET_H, JET_PALETTE } from './jet-model.js'
+import { decodeJet, JET_W, JET_L, JET_H, JET_PALETTE } from './jet-model.js?v=3.8.2'
 
 const canvas = document.querySelector('#model'), ctx = canvas.getContext('2d')
 const slices = decodeJet(), palette = new Map(JET_PALETTE.map(([i,r,g,b]) => [i, `rgb(${r},${g},${b})`]))

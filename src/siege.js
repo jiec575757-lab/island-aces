@@ -1,4 +1,11 @@
+import {HQ_SCALE as H,BOSS_SCALE as B} from './battle-scale.js'
 // Campaign balance. Reinforcements add to the same battlefield throughout the sortie.
+export const offensive={airSpeed:2.04,turn:1.95,airCadence:2.13,airDamage:1.25,damage:1.6,search:1120,raidSearch:800,fire:520,radar:1120}
+export const mobilization={
+ easy:{initial:4,batch:4,interval:7,cap:15},
+ normal:{initial:5,batch:5,interval:6,cap:20},
+ hard:{initial:6,batch:6,interval:5,cap:26}
+}
 export const difficulties={
   easy:{name:'轻松',hp:1200,initial:2,interval:8,batch:2,cap:8,damage:.5,pace:.72,growth:.3,grace:5},
   normal:{name:'标准',hp:1800,initial:3,interval:7,batch:3,cap:12,damage:.75,pace:.86,growth:.55,grace:4},
@@ -11,7 +18,7 @@ export const formations=['fighter','fast','striker','tank','hunter','drone','hel
 export const fleet={first:2,period:3,types:['gunboat','warship','carrier','sub'],inner:240,outer:480}
 export const traits={
   hq:'双跑道生产敌机，摧毁即胜利',
-  fighter:'近距机炮，绕后追击',fast:'高速截击，擅长逼近',tank:'重装耐打，碰撞伤害高',
+  fighter:'高速逼近，远距追击',fast:'高速截击，擅长逼近',tank:'重装耐打，正面持续压制',
   striker:'直射火箭，横向机动躲避',hunter:'追踪导弹，注意方位警报',drone:'高速接近，接触自爆',
   base:'防空扫射，维修周边敌机',base2:'扇形火箭，维修周边敌机',base3:'跑道增援，发射追踪导弹',
   base4:'激光炮台，避开虚线预警',base5:'跑道增援，火箭与激光齐射',jammer:'近距离禁用最多五种增益',
@@ -22,13 +29,15 @@ export const traits={
 }
 // Runway coordinates are in world metres, along the same local axes as the voxel deck.
 const decks={
-  hq:{lane:36,start:-46,end:94,height:11},
+  harbor:{lane:52,start:-71,end:93,height:11},
+  hq:{lane:36*H,start:-46*H,end:94*H,height:11*H},
+  boss0:{lane:-3*1.35*B,start:-36*1.35*B,end:42*1.35*B,height:11*1.35*B},
   base3:{lane:0,start:9,end:66,height:12},
   base5:{lane:0,start:32,end:85,height:12},
   carrier:{lane:-5,start:-41,end:49,height:14}
 }
 export function runway(source,lane=1,delay=0){
-  const r=decks[source.type],side=r.lane*(source.type==='hq'?lane:1)
+  const r=decks[source.model]||decks[source.type],side=r.lane*(source.type==='hq'||source.type==='harbor'?lane:1)
   return {...r,x:source.x+Math.cos(source.yaw)*side,y:source.y+Math.sin(source.yaw)*side,z:source.z+r.height,yaw:source.yaw,time:-delay}
 }
 export function taxi(a,dt,groundAt){

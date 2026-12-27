@@ -1,4 +1,5 @@
-import { UNIT_MODELS } from './unit-models.js?v=1.8.0'
+import {workshop} from './machining.js'
+import { CARD_PARTS as UNIT_MODELS } from './unit-models.js?v=3.8.2'
 
 // Each model uses the same integer [x,y,z,rgb] format as the combat units.
 const ink=[24,30,39],dark=[48,55,68],steel=[88,98,114],rim=[148,163,175],silver=[202,212,215]
@@ -7,12 +8,13 @@ const cyan=[41,183,200],ice=[142,249,255],teal=[8,93,118],violet=[162,124,202],p
 const red=[213,53,47],rose=[255,134,101],mint=[98,241,184],green=[30,140,109]
 const sides=[-1,1]
 
-export const UPGRADE_PARTS={
-  rapid:'多管机炮',speed:'矢量喷口',damage:'穿甲弹组',shield:'护盾发生器',
+const specialParts={war:'四联重炮组',glass:'棱晶弹芯',overclock:'超载磁环',salvage:'拦截回收器',salvo:'联装弹架',legion:'机械蜂巢',fort:'复合堡垒',rage:'红线动力泵',ember:'余烬喷口',marshal:'指挥相控阵'}
+export const UPGRADE_PARTS={...specialParts,
+  rapid:'多管机炮',speed:'矢量喷口',damage:'穿甲弹组',
   crit:'反射式瞄准镜',critDamage:'高能弹头',missile:'猎隼导弹',flare:'热焰投放器',
-  drone:'无人机群',wingman:'守望僚机',ground:'支援炮塔',regen:'纳米维修箱',
+  drone:'无人机群',wingman:'守望僚机',
   armor:'复合装甲板',vampire:'回收泵',cloak:'光学隐形机体',secondary:'左右翼独立副炮',
-  radar:'雷达天线',laser:'脉冲发射器'
+  radar:'雷达天线',laser:'脉冲发射器',amp:'谐振增幅核心'
 }
 
 function volume(draw){
@@ -80,19 +82,6 @@ const parts={
     }
     box(-12,0,6,25,3,4,dark);box(-12,3,8,25,1,1,rim)
   },
-  shield({box,dot,post}){
-    post(0,0,-3,3,8,dark);post(0,0,0,1,7,steel);post(0,0,1,2,5,cyan)
-    for(let z=2;z<=24;z++){
-      const w=Math.min(12,Math.round((z-2)*1.15),Math.round((27-z)*1.6))
-      for(let x=-w;x<=w;x++){
-        const y=3-Math.floor(Math.abs(x)/4)
-        const edge=w-Math.abs(x)
-        for(let j=0;j<=2;j++)dot(x,y-j,z,edge<2||z>22?rim:dark)
-        dot(x,y+1,z,edge===0||z===24?ice:edge<3||z>21?cyan:x<0?teal:dark)
-      }
-    }
-    box(-1,5,8,3,1,11,ice);box(-5,5,12,11,1,3,ice)
-  },
   crit({drum,disk,box}){
     box(-6,-8,-11,13,18,3,steel);box(-5,-7,-8,11,13,3,dark)
     drum(-8,10,9,dark);drum(-7,2,10,rim);drum(1,3,10,steel);drum(4,1,9,ink)
@@ -130,18 +119,6 @@ const parts={
   },
   drone({stamp}){stamp('drone',0,-15,5);for(const s of sides)stamp('drone',s*21,10,0)},
   wingman({stamp}){stamp('ally',0,0,0)},
-  ground({stamp}){stamp('support',0,0,0)},
-  regen({box}){
-    box(-11,-6,0,23,13,13,steel);box(-10,-5,13,21,11,2,silver)
-    box(-11,-6,10,23,13,2,green);box(-7,7,0,15,1,12,dark)
-    for(const s of sides){
-      box(s*9-1,-6,-1,3,14,16,dark);box(s*9-1,8,9,3,1,3,rim)
-      box(s*5-1,-1,14,2,3,4,steel)
-    }
-    box(-6,-1,18,12,3,2,ink)
-    box(-1,8,1,3,1,10,mint);box(-5,8,5,11,1,3,mint)
-    box(-12,-3,3,1,7,5,green)
-  },
   armor({box}){
     for(let layer=0;layer<3;layer++){
       const y=layer*5,z=-layer*3,w=12-layer*2
@@ -188,6 +165,16 @@ const parts={
     box(-1,10,14,3,3,3,orange);box(-1,13,15,3,1,1,light)
     box(-4,7,-2,9,1,1,cyan)
   },
+  amp({box,disk,post}){
+    post(0,0,-7,4,11,steel);post(0,0,-3,2,9,purple)
+    post(0,0,-1,11,5,violet);post(0,0,10,2,4,ice)
+    for(const z of [-1,3,7,10])disk(0,0,z,8,z===3?ice:silver,5,true)
+    for(const x of sides)for(const y of sides){
+      box(6*x-1,6*y-1,-4,3,3,14,dark);box(6*x-1,6*y-1,10,3,3,2,gold)
+      box(6*x,6*y,12,1,1,2,light)
+    }
+    for(const s of sides)box(-2,s*5,0,5,1,10,ice)
+  },
   laser({box,drum,disk}){
     drum(-14,22,5,dark);drum(-14,5,6,rim);drum(-8,2,6,orange)
     for(let i=-5;i<8;i+=3)drum(i,1,6,steel)
@@ -201,7 +188,40 @@ const parts={
   }
 }
 const cache=new Map()
+function moduleHull(id){
+ const {box:b,bevel:v,disk:d,vent,hatch,aerial,finish}=workshop()
+ const tint=[gold,ice,violet,mint,orange,gold,cyan,red,orange,violet][Object.keys(specialParts).indexOf(id)]
+ v(0,0,-5,11,12,4,dark,4);v(0,0,-1,10,11,2,steel,4)
+ for(const s of sides){b(s*9,-8,1,2,17,1,tint);vent(s*7-1,4,1,3,6)}
+ switch(id){
+ case 'war':case 'salvo':
+   for(const x of [-6,-2,2,6]){
+     b(x-1,-12,1,3,21,4,ink);b(x-1,-15,5,3,18,2,rim)
+     if(id==='war'){b(x,-22,6,1,17,2,silver);b(x-1,-22,6,3,3,2,ink)}
+     else{b(x-1,-18,5,3,5,2,light);b(x,-21,5,1,4,2,orange)}
+     b(x-1,-6,7,3,2,1,tint)
+   }break
+ case 'overclock':case 'rage':case 'glass':
+   for(let z=0;z<17;z++){const w=id==='glass'?Math.max(1,7-Math.abs(z-8)):4
+     d(0,0,z,w,1,z%4?tint:light)
+     if(id!=='glass'&&z%4===0)d(0,0,z,8,2,id==='rage'?brass:purple,6)}
+   for(const s of sides)b(s*7,-1,0,2,3,13,dark)
+   break
+ case 'marshal':aerial(0,2,1,15);for(let x=-10;x<=10;x++){const y=Math.round(x*x/21);b(x,y-3,6,1,2,9,dark);b(x,y-4,7,1,1,7,x%3?tint:ice)}break
+ case 'ember':case 'salvage':
+   for(const s of sides){const x=s*5
+     for(let y=-8;y<11;y++){const w=y>5?4:3;b(x-w,y,1,w*2+1,1,6,y%3?dark:tint)}
+     b(x-3,11,1,7,2,6,ink);b(x-2,13,2,5,1,4,tint)
+     if(id==='salvage')for(let i=0;i<6;i++)b(s*(5+i)-1,-10-i,1,3,3,5,mint)}
+   break
+ case 'legion':for(const s of sides)for(let j=-1;j<=1;j++){d(s*4,j*7,1,3,6,ink);d(s*4,j*7,7,3,1,tint,2);d(s*4,j*7,7,1,1,rim)}break
+ case 'fort':for(let i=-1;i<=1;i++){v(i*6,0,1,3,10,5,steel);hatch(i*6-2,-8,6,5,17,ice);b(i*6,-7,7,1,11,1,silver)}break
+ }
+ return finish()
+}
 export function upgradeVoxels(id){
+  if(specialParts[id]&&!cache.has(id))cache.set(id,moduleHull(id))
+
   if(!cache.has(id))cache.set(id,volume(parts[id]))
   return cache.get(id)
 }

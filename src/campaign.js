@@ -23,11 +23,8 @@ export const evolutions=[
  ['missile','radar','hive','蜂巢导弹阵列','一次最多锁定 5 个目标','导弹'],
  ['secondary','crit','ciws','双翼近防炮','双翼拦截来袭弹药','机炮'],
  ['drone','wingman','nest','无人机母舰','4 架环绕式战斗无人机','召唤'],
- ['shield','armor','phase','相位护盾','每 12 秒免疫伤害 2.5 秒','装甲'],
  ['laser','critDamage','orbital','轨道激光炮','持续 1.6 秒的贯穿光束','激光'],
  ['cloak','speed','ghost','幽灵引擎','隐形时提速 60%，攻击翻倍','隐身'],
- ['flare','ground','emp','电磁脉冲','干扰弹瘫痪周围敌军 4 秒','召唤'],
- ['regen','vampire','mend','自修复装甲','战斗中每秒额外修复 3 点，缩短部件损伤','装甲']
 ].map(([a,b,key,name,desc,style])=>({a,b,key,name,desc,style}))
 export const pairs=Object.fromEntries(evolutions.flatMap(e=>[[e.a,e],[e.b,e]]))
 export const facilities=[
@@ -50,7 +47,6 @@ export function campaignStats(base,plane,ev){
  const stats={...base,speed:base.speed*plane.speed,agility:base.agility*plane.turn}
  if(plane.id===2)stats.secondaryDamage*=2
  if(ev.has('vulcan'))stats.fireRate*=2
- if(ev.has('mend'))stats.regen+=3
  return stats
 }
 export function paintMap(id,m,defaultColor){

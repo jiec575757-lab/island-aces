@@ -1,61 +1,10 @@
+import {airframe} from './player-fleet.js?v=3.8.2'
 import {planes} from './campaign.js'
-import {JET_PALETTE,decodeJet,JET_PIVOT_K} from './jet-model.js'
+import {JET_PALETTE,decodeJet,JET_PIVOT_K} from './jet-model.js?v=3.8.2'
 import {fittedSlices} from './hardpoints.js'
 const palette=new Map(JET_PALETTE.map(([n,r,g,b])=>[n,[r,g,b]]))
 export function prototypeRows(base,flight,pivot){
- const id=flight.plane||0
- const rows=base.map(({a,b,c})=>({a:[...a],b:[...b],c:[...c]}))
- const block=(x,y,z,w,l,h,col)=>{
-  for(let k=z;k<z+h;k++)for(let j=y;j<y+l;j++)for(let i=x;i<x+w;i++){
-    rows[k].a.push(i);rows[k].b.push(pivot-j);rows[k].c.push(col)
-  }
- }
- if(id){
-  // Replace the original outer wing sections, keeping the cockpit pivot and attachment grid.
-  const [span,front,sweep,depth,taper,nose,can]=[
-    [],[13,20,1.2,12,.8,1,10],[21,19,.32,17,.18,3,12],[18,22,.64,14,.5,2,9],
-    [22,15,1.14,21,1.06,0,8],[27,16,.38,18,.34,4,14],[21,18,.52,15,.43,3,10],[24,20,.4,18,.46,2,13]
-  ][id]
-  for(const row of rows){
-   const cut={a:[],b:[],c:[]}
-   for(let k=0;k<row.a.length;k++){
-    const i=row.a[k],j=Math.round(pivot-row.b[k])
-    if(Math.abs(i)>6.1||row.c[k]>=33&&row.c[k]<=39&&j<22)continue
-    cut.a.push(i);cut.b.push(row.b[k]);cut.c.push(id===4&&row.c[k]<=9?Math.max(1,row.c[k]-2):row.c[k])
-   }
-   Object.assign(row,cut)
-  }
-  const dark=id===4?2:4
-  for(let j=0;j<can;j++){
-   const w=Math.min(1+Math.floor(nose/2),1+Math.floor(Math.min(j,can-j)/2))
-   block(-w,9+j,8,w*2+1,1,2,2)
-   block(1-w,9+j,10,2*w-1,1,1,j===3+id%5?4:j<3?37:35)
-  }
-  for(const side of [-1,1]){
-   for(let x=4;x<=span;x++){
-    const y=front+Math.floor((x-4)*sweep),len=Math.max(3,Math.round(depth-taper*(x-4)))
-    block(x*side,y,3,1,len,2,2)
-    block(x*side,y,5,1,len-1,1,x>span-3?19:x%6===0?3:dark)
-    block(x*side,y,6,1,1,1,x>span-3?21:7)
-    block(x*side,y+len-4,6,1,2,1,x<9?6:dark+1)
-   }
-   const pod=side*(span-3)
-   block(pod-1,front+Math.round((span-6)*sweep)-2,2,3,10,2,3)
-   block(pod,front+Math.round((span-6)*sweep)-3,3,1,3,1,21)
-   let x=side*(6+nose)
-   block(Math.min(x,side*3),33,4,Math.abs(x)-2,7,2,dark)
-   block(x-1,32,5,3,10,2,dark)
-   block(x,35,7,1,7,id===4?1:5,5)
-   block(x,37,id===4?8:12,1,4,1,20)
-   if(id===2||id===5||id===7)block(x-1,15,3,3,18,3,5)
-   if(id===5||id===7)block(15*side-1,19,4,3,17,3,6)
-   if(id===3)block(15*side-1,17,5,3,17,2,8)
-   if(id===1)block(6*side,14,6,1,9,1,20)
-  }
-  if(id===6){block(0,25,7,1,3,5,3);for(let x=-8;x<=8;x++){const r=Math.round(Math.sqrt(65-x*x)*.6);block(x,26-r,11,1,r*2,1,8);block(x,26,12,1,1,1,35)}}
-  if(id===7)for(let s of [-1,1])block(s*12,25,6,3,9,2,19)
- }
- return rows
+ return flight.plane?airframe(flight.plane,pivot):base
 }
 export function mountSpecial(rows,flight,pivot){
  const add=(x,y,z,w,l,h,c)=>{for(let k=z;k<z+h;k++)for(let j=y;j<y+l;j++)for(let i=x;i<x+w;i++){rows[k].a.push(i);rows[k].b.push(pivot-j);rows[k].c.push(c)}}
@@ -93,7 +42,7 @@ export function planeVoxels(plane,evo){
  rows.forEach((row,z)=>row.c.forEach((n,i)=>{
    const x=Math.round(row.a[i]),y=Math.round(JET_PIVOT_K-row.b[i])-25
    let c=palette.get(n)||[222,230,245]
-   if(plane&&n>=17&&n<40){const h=n<33?spec.accent:spec.canopy;c=[1,3,5].map(j=>Math.round(parseInt(h.slice(j,j+2),16)*(.38+.1*((n-1)%16))))}
+   if(plane&&n>=17&&n<40){const h=n<33?spec.accent:spec.canopy;c=[1,3,5].map(j=>Math.min(255,Math.round(parseInt(h.slice(j,j+2),16)*[.32,.51,.75,1,1.24,1.46][(n-1)%16])))}
    map.set([x,y,z].join(),[x,y,z-5,c])
  }))
  return [...map.values()]

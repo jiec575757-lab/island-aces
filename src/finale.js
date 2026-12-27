@@ -1,9 +1,9 @@
-import {structures} from './fortress.js'
-import {buildVoxelMesh} from './voxel-mesh.js'
+import {structures} from './fortress.js?v=3.8.2'
+import {buildVoxelMesh} from './voxel-mesh.js?v=3.8.2'
 import {drawVoxelMesh} from './voxel-renderer.js'
 // Render a short independent view of the falling sections after the combat simulation stops.
-export function finale(canvas,id,sound,done){
- const model=structures['boss'+id],tiles=new Map(),ctx=canvas.getContext('2d')
+export function finale(canvas,id,sound,done,phase=3){
+ const model=structures[id===7?['boss7','stormSea','stormSky'][phase-1]:'boss'+id],tiles=new Map(),ctx=canvas.getContext('2d')
  const w=canvas.width,h=canvas.height,buffer=ctx.createImageData(w,h),frame=new Uint32Array(buffer.data.buffer),depth=new Float32Array(w*h)
  const S=Math.sin,C=Math.cos,rand=k=>.5+.5*S(k*913.761)
  for(const v of model){
@@ -17,7 +17,7 @@ export function finale(canvas,id,sound,done){
      at:rand(i)*.8+.23,vx:(rand(i+2)-.5)*74,vy:(rand(i+5)-.5)*85,vz:28+rand(i+8)*62,spin:rand(i+3)*7-3.5}
  })
  let start=performance.now(),last=-1,finished=false
- const cam={x:0,y:0,z:0,cos:1,sin:0,q:0,scale:2.9,tan:.63,cx:w/2,cy:h*.54}
+ const cam={x:0,y:0,z:0,cos:1,sin:0,q:0,scale:3.45,tan:.63,cx:w/2,cy:h*.54}
  function end(){if(finished)return;finished=true;canvas.hidden=true;canvas.onclick=null;done()}
  canvas.hidden=false;canvas.onclick=end
  function loop(now){
@@ -33,6 +33,19 @@ export function finale(canvas,id,sound,done){
     drawVoxelMesh(mesh,r,[[C(a),S(a),0],[-S(a)*C(a),C(a)*C(a),S(a)],[S(a)**2,-C(a)*S(a),C(a)]],1,cam,frame,depth,w,h,[-.45,.7,1])
   }
   ctx.putImageData(buffer,0,0)
+  // Sparks inherit the momentum of separating panels.
+  for(const [i,chunk] of chunks.entries()){
+    const u=t-chunk.at
+    if(u<0||u>.9||i%3)continue
+    const [x,y,z]=chunk.pivot
+    const px=cam.cx+(x+chunk.vx*u*.37)*cam.scale,py=cam.cy+(y*cam.tan-z-u*chunk.vz*.44)*cam.scale
+    for(let j=0;j<7;j++){
+      const a=j*2.4+i,d=u*(24+rand(i+j)*97)
+      ctx.fillStyle=u<.14?'#fffbe2':u<.32?'#ffcf55':u<.54?'#ff7235':'#b95738'
+      const n=1+Math.floor((1-u)*3)
+      ctx.fillRect(Math.round(px+C(a)*d),Math.round(py+S(a)*d+u*u*96),n,n)
+    }
+  }
   for(let i=0;i<185;i++){
     const u=t-rand(i)*1.2-.1
     if(u<0||u>1.65)continue

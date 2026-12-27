@@ -1,12 +1,12 @@
-import {structures} from './fortress.js'
-import {planeVoxels} from './arsenal.js'
+import {structures} from './fortress.js?v=3.8.2'
+import {planeVoxels} from './arsenal.js?v=3.8.2'
 export function drawStudy(canvas,key,id,progress,view='iso'){
   if(!meshes.has(key))meshes.set(key,buildVoxelMesh(typeof id==='number'?planeVoxels(id,progress):structures[id]||UNIT_MODELS[id]))
-  present(canvas,meshes.get(key),view,32,key,.67)
+  present(canvas,meshes.get(key),view,typeof id==='string'?212:32,key,.67)
 }
-import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js'
-import { UNIT_MODELS } from './unit-models.js?v=2.4.0'
-import { buildVoxelMesh } from './voxel-mesh.js'
+import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js?v=3.8.2'
+import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
+import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
 import { drawVoxelMesh } from './voxel-renderer.js'
 
 const meshes=new Map()
@@ -57,3 +57,9 @@ export function preview(id){
   return canvas
 }
 
+
+export function drawHero(canvas,id,yaw=212){
+ const key='hero'+id
+ if(!meshes.has(key))meshes.set(key,buildVoxelMesh(planeVoxels(id)))
+ present(canvas,meshes.get(key),'iso',yaw,'出击战机',.61)
+}

@@ -1,15 +1,15 @@
-import { UNIT_MODELS } from './unit-models.js?v=2.4.0'
-import { buildVoxelMesh } from './voxel-mesh.js'
+import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
+import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
 import { drawVoxelMesh } from './voxel-renderer.js'
 import { UPGRADES } from './upgrades.js'
-import { UPGRADE_PARTS } from './upgrade-models.js'
-import { drawUpgrade } from './upgrade-preview.js'
+import { UPGRADE_PARTS } from './upgrade-models.js?v=3.8.2'
+import { drawUpgrade } from './upgrade-preview.js?v=3.8.2'
 let gearRotated=false
 const gear=document.querySelector('#gear-gallery')
-UPGRADES.forEach(({id,name},i)=>{
+UPGRADES.forEach(({id,name,number},i)=>{
   const article=document.createElement('article')
   article.className='unit-card'
-  article.innerHTML='<canvas width="288" height="210" data-gear="'+id+'"></canvas><h3>G'+String(i+1).padStart(2,'0')+' / '+name+'</h3><p>'+UPGRADE_PARTS[id]+'</p><div class="model-links"><a href="models/gear-'+id+'.vox" download>下载 .vox</a><a href="models/gear-'+id+'.json" download>下载 JSON</a></div>'
+  article.innerHTML='<canvas width="288" height="210" data-gear="'+id+'"></canvas><h3>G'+String(number).padStart(2,'0')+' / '+name+'</h3><p>'+UPGRADE_PARTS[id]+'</p><div class="model-links"><a href="models/gear-'+id+'.vox" download>下载 .vox</a><a href="models/gear-'+id+'.json" download>下载 JSON</a></div>'
   gear.append(article)
 })
 const definitions=[
@@ -22,15 +22,14 @@ const definitions=[
   ['awacs','AE-16 / 空中预警机','机背圆盘 · 支援附近敌人探测'],
   ['bomber','B-17 / 重型轰炸机','宽翼四发 · 腹部火箭挂架'],
   ['ew','EW-18 / 电子战飞机','紫色翼尖吊舱 · 周期雷达干扰'],
-  ['tanker','KC / 空中加油机','青色识别带 · 尾部加油杆'],
   ['stealth','S-19 / 隐形战机','暗灰飞翼 · 内嵌双发'],
   ['heli','H-20 / 武装直升机','低空旋翼 · 两侧火箭巢'],
   ['cargo','T-21 / 补给运输机','高翼货舱 · 机尾舱门'],
   ['command','C-22 / 空中指挥机','白色机体 · 通信天线阵列'],
-  ['rescue','RH / 救援直升机','白色机体 · 绿色急救标识'],
   ['sub','SS-23 / 潜艇','深色艇体 · 指挥塔与潜望镜'],
   ['drop','DZ / 空投补给箱','青白降落伞 · 橙色货箱'],
   ['ally','W-01 / 守望僚机','原机翼型 · 青色友军涂装'],
+  ['bullet','C-20 / 机炮曳光弹','合金弹尖 · 铜质弹带 · 发光尾杯'],
   ['missile','M-12 / 猎隼追踪导弹','八棱弹体 · 四片立体尾翼 · 凹入式喷口'],
   ['drone','D-04 / 蜂群无人机','厚实中央机身 · 双尾翼 · 双发动机吊舱'],
   ['base','AA-01 / 一级防空基地','装甲堡垒 · 双联高射炮 · 维修雷达塔'],
@@ -39,7 +38,6 @@ const definitions=[
   ['base4','AA-04 / 四级激光基地','高位激光炮 · 双侧供能塔'],
   ['base5','AA-05 / 五级要塞基地','机库跑道 · 激光炮 · 多组导弹发射架'],
   ['jammer','EW-06 / 电磁雷达基地','双层雷达阵列 · 装甲控制室 · 侧置防空炮'],
-  ['support','GS-01 / 地面协同','分层装甲 · 双联炮组 · 青色友军面板'],
   ['warship','DD-06 / 苍礁驱逐舰','收尖舰艏 · 雷达桅杆 · 前后炮塔 · 垂直发射井'],
   ['gunboat','CL-03 / 海狼巡洋舰','折角船体 · 独立舰桥 · 艏部双联炮'],
   ['carrier','CV-01 / 远洋航空母舰','全长飞行甲板 · 斜置起飞线 · 舷侧舰岛'],

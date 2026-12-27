@@ -1,6 +1,6 @@
 // B / 落日巡航. Decode on unlock. Synth voices cover unavailable assets.
-const samples=['cruise','boost','shot','impact','kill','upgrade']
-const cues={shot:['shot',.78,1],'wing-shot':['shot',.62,1.14],'enemy-shot':['shot',.53,.81],
+const samples=['cruise','boost','shot','impact','kill','upgrade','sonic']
+const cues={sonic:['sonic',.86,1],shot:['shot',.78,1],'wing-shot':['shot',.62,1.14],'enemy-shot':['shot',.53,.81],
   impact:['impact',.9,1],kill:['kill',1,1],explosion:['kill',.84,.85],upgrade:['upgrade',1,1]}
 export function createFlightAudio(){
   const bank=new Map(),loops=[]
@@ -34,7 +34,7 @@ export function createFlightAudio(){
   let enabled=read('island-aces-sfx',true),music=read('island-aces-music',true),volume=read('island-aces-volume',.35)
   let ctx,master,musicBus,sfxBus,engine,noiseBuffer,unlocked=false,running=true,nextNote=0,beat=0,notes=0,effects=0,engineRpm=0
   const lastEffect=new Map()
-  const effectIntervals={shot:.069,'wing-shot':.13,'enemy-shot':.12,impact:.12,explosion:.18,kill:.13,'missile-launch':.18,'laser-warning':.18,shield:.1}
+  const effectIntervals={coin:.12,shot:.069,'wing-shot':.13,'enemy-shot':.12,impact:.12,explosion:.18,kill:.13,'missile-launch':.18,'laser-warning':.18,shield:.1}
   const save=()=>{try{localStorage.setItem('island-aces-sfx',JSON.stringify(enabled));localStorage.setItem('island-aces-music',JSON.stringify(music));localStorage.setItem('island-aces-volume',JSON.stringify(volume))}catch{}}
   const mix=()=>{if(!ctx)return;master.gain.setTargetAtTime(volume,ctx.currentTime,.06);musicBus.gain.setTargetAtTime(music&&running?.2:0,ctx.currentTime,.08);sfxBus.gain.setTargetAtTime(enabled&&running?.55:0,ctx.currentTime,.06)}
   function tone(freq,time,duration,gain,type='triangle',bus=musicBus,end=freq){
@@ -136,6 +136,14 @@ export function createFlightAudio(){
     const note=(frequency,end,duration,gain,type='triangle',delay=0)=>tone(frequency,now+delay,duration,gain*level,type,sfxBus,end)
     const burst=(duration,gain,cutoff,highpass,delay=0)=>noise(now+delay,duration,gain*level,cutoff,highpass)
     switch(kind){
+      case 'coin':
+        // Two metallic transients above the engine noise.
+        burst(.028,.052,7300,2800)
+        for(const [f,t] of [[1230,.02],[1790,.097]]){
+          note(f,f*.996,.185,.10,'sine',t)
+          note(f*2.31,f*2.22,.076,.032,'sine',t)
+        }
+        break
       case 'shot':
       case 'wing-shot':
         note(160,62,.13,.34);note(700,220,.028,.052,'square');burst(.105,.27,1450,85);break
@@ -146,6 +154,8 @@ export function createFlightAudio(){
       case 'hit':
         note(136,49,.26,.27);note(58,31,.35,.24,'sine');burst(.23,.33,1100,60);break
       case 'kill':
+      case 'sonic':
+        burst(.16,.55,4800,58);note(148,38,.31,.32,'triangle');burst(.36,.22,1700,72,.07);break
       case 'explosion':
         note(108,37,.57,.29);note(55,27,.54,.25,'sine');burst(.46,.39,620,48);burst(.26,.21,2350,135,.027)
         if(kind==='kill')note(244,370,.2,.072,'sine',.07)

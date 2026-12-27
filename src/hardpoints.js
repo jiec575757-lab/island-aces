@@ -1,6 +1,7 @@
 // Compact fittings built in the same local coordinate system and paint indices as the hull.
 // x is lateral, y is the original sprite row measured from the nose, z is the slice.
 export const fittings={
+  amp(b){for(const s of [-1,1]){b(7*s-1,27,6,3,5,3,4);b(7*s,27,9,1,5,1,38);b(7*s-1,28,10,3,1,1,20);b(7*s-1,30,10,3,1,1,20)}},
   rapid(b){for(const x of [-3,-1,1,3]){b(x,5,5,1,8,1,6);b(x,5,6,1,2,1,2)}},
   speed(b){for(const s of [-1,1]){b(5*s-1,35,5,3,9,3,4);b(5*s-1,42,6,3,3,2,20);b(5*s,44,6,1,1,1,52)}},
   damage(b){for(const s of [-1,1]){b(s*5-1,17,6,3,6,2,3);for(let y=17;y<23;y+=2)b(s*5-1,y,8,3,1,1,22)}},
@@ -29,6 +30,16 @@ export const fittings={
   },
   radar(b){b(0,22,8,1,2,3,4);b(-4,20,11,9,4,1,7);b(-3,19,11,7,6,1,5);b(-3,21,12,7,1,1,37)},
   laser(b){for(const x of [-9,9]){b(x-1,11,4,3,16,2,3);b(x,11,6,1,14,1,22);b(x,10,5,1,2,1,53)}}
+}
+for(const [i,id] of ['war','glass','overclock','salvage','salvo','legion','fort','rage','ember','marshal'].entries()){
+ fittings[id]=b=>{
+   const x=[4,6,5,12,16,10,8,3,6,9][i],y=[5,14,28,18,23,25,18,26,37,20][i]
+   for(const s of [-1,1]){
+     b(s*x-1,y,7,3,8,2,3);b(s*x-1,y+1,9,3,5,1,8)
+     b(s*x,y,10,1,7,1,[21,37,34,38,20,21,37,19,20,34][i])
+     if(i===0||i===4)b(s*x,y-6,8,1,9,1,6)
+   }
+ }
 }
 export const smokePoints={left:[-13,-6],right:[13,-6],engine:[0,-18],nose:[0,15]}
 export function fittedSlices(base,flight,pivot){

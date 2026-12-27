@@ -31,7 +31,7 @@ checks.push('Refined original fuselage and solid voxel enemy and support volumes
 function fixture(){
  const p={x:0,y:0,z:110,yaw:0,pitch:0,roll:0,speed:0,rolling:false},events=[];let wanted='rapid',flight
  const scene={get telemetry(){return {...p}},groundAt(){return 0},isLand(x){return x<100},roll(){if(p.rolling)return false;p.rolling=true;return true},restart(){p.rolling=false},setCombat(){},setCombatFlight(f){flight=f}}
- const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=> (UPGRADES.findIndex(u=>u.id===wanted)+.1)/UPGRADES.length,{autoFire:false})
+ const c=createCombat(scene,(type,data)=>events.push({type,...data}),()=> (UPGRADES.findIndex(u=>u.id===wanted)+.1)/(UPGRADES.filter(u=>!u.single&&(c.state.level>3||u.id!=='amp')).length),{autoFire:false})
  const tick=s=>{for(let i=0;i<Math.round(s/.02);i++)c.step(.02)}
  const park=()=>c.targets.forEach((a,i)=>{if(a.hostile)Object.assign(a,{takeoff:null,x:650+i*3,y:0,z:110,speed:0,shot:999,sam:999})})
  const grant=id=>{wanted=id;c.awardXP(c.state.xpNext-c.state.xp);assert.ok(c.state.choices.some(u=>u.id===id));assert.equal(c.chooseUpgrade(id),true);park()}
@@ -119,9 +119,11 @@ function fixture(){
  checks.push('Actual cannon hits, sustained ammo depletion, automatic refill, no default health regeneration')
 }
 {
- const f=fixture();f.park();f.grant('shield');f.tick(2);f.c.damage(40);assert.equal(f.c.state.hp,90);assert.equal(f.c.state.shield,0);f.tick(5);assert.equal(f.c.state.shield,0);f.tick(2);assert.ok(f.c.state.shield>3)
- f.grant('regen');const before=f.c.state.hp;f.tick(1);assert.ok(f.c.state.hp>before+.45)
- checks.push('Shield absorption and 6-second recharge delay, unlock health repair, repeatable upgrades')
+ const f=fixture();f.park();f.tick(2);f.c.damage(40);f.tick(7)
+ assert.equal(f.c.state.hp,60);assert.equal(f.c.state.shield,0)
+ assert(!UPGRADES.some(a=>['shield','ground','regen'].includes(a.id)))
+ checks.push('Retired upgrades unavailable and no passive recovery')
+
 }
 {
  const f=fixture();f.park();for(const id of ['rapid','speed','damage','crit','critDamage','radar'])f.grant(id)
@@ -135,7 +137,7 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push(id+' auto-launches and hits without consuming cannon ammo')
 }
 {
- const f=fixture();f.park();f.grant('flare');f.c.effects.push({kind:'missile',enemy:true,x:0,y:-300,z:110,px:0,py:-300,pz:110,vx:0,vy:0,vz:0,speed:0,damage:4,life:10,maxLife:10});f.tick(1.1);assert.equal(f.c.effects.filter(e=>e.enemy).length,0)
+ const f=fixture();f.park();f.grant('flare');f.c.effects.push({kind:'missile',enemy:true,x:0,y:-180,z:110,px:0,py:-180,pz:110,vx:0,vy:0,vz:0,speed:0,damage:4,life:10,maxLife:10});f.tick(1.1);assert.equal(f.c.effects.filter(e=>e.enemy).length,0)
  f.grant('cloak');f.tick(1.1);assert.ok(f.c.state.cloak>0);const a=f.c.targets[0];Object.assign(a,{x:0,y:-180,z:110,shot:0,sam:0,yaw:Math.PI,speed:0});f.tick(.1);assert.equal(f.c.effects.filter(e=>e.enemy).length,0);f.tick(3.2);assert.equal(f.c.state.cloak,0)
  checks.push('Flares clear enemy projectiles; cloak prevents targeting and expires')
 }
@@ -145,18 +147,19 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push('Reduced allied damage measured through real hits; ally HP, death and automatic resurrection')
 }
 {
- const f=fixture();f.park();f.grant('ground');const a=f.c.targets[0];Object.assign(a,{x:0,y:-180,z:110,hp:100,maxHp:100,speed:0});f.tick(1.1);assert.ok(f.c.targets.some(a=>a.type==='support'));f.tick(2);assert.ok(a.hp<100&&a.hp>98,'Ground support damage stays modest');f.tick(7);assert.equal(f.c.targets.filter(a=>a.type==='support').length,0)
- checks.push('Reduced allied ground support deploys, hits and expires')
+ assert(!UNIT_MODELS.support&&!UNIT_MODELS.rescue)
+ checks.push('Support turret and rescue helicopter removed')
+
 }
 {
- const f=fixture();f.park();for(let i=0;i<Object.keys(ENEMIES).length-1;i++)f.grant('shield');const base={...ENEMIES.base3,type:'base3',id:456,age:0,grade:f.c.state.level,hostile:true,yaw:0,pitch:0,roll:0};f.c.targets.push(base);Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
+ const f=fixture();f.park();for(let i=0;i<Object.keys(ENEMIES).length-1;i++)f.grant('armor');const base={...ENEMIES.base3,type:'base3',id:456,age:0,grade:f.c.state.level,hostile:true,yaw:0,pitch:0,roll:0};f.c.targets.push(base);Object.assign(base,{x:0,y:-230,z:2,shot:0,sam:0});f.tick(.02)
  const bullets=f.c.effects.filter(e=>e.enemy),cannon=bullets.find(e=>e.kind==='bullet'),sam=bullets.find(e=>e.kind==='missile')
  assert.ok(cannon&&sam);assert.ok(cannon.damage<9);assert.equal(sam.damage,7);assert.ok(base.shot<1.05&&base.sam<5)
  f.p.x=100;f.tick(.2);assert.ok(sam.vx>0);assert.ok(sam.pitch>0&&Number.isFinite(sam.pitch))
  checks.push('After level-ups the level-three base fires both its AA cannon and a homing missile')
 }
 {
- const f=fixture();f.park();f.grant('vampire');f.tick(2);f.c.damage(20);f.tick(.5);const a=f.c.targets[0];Object.assign(a,{x:0,y:-45,z:110,hp:.1,maxHp:3,speed:0});f.c.setFiring(true);f.tick(.2);assert.ok(f.c.state.kills>=1);assert.equal(f.c.state.hp,81.5);assert.ok(f.c.state.xp>0)
+ const f=fixture();f.park();f.grant('vampire');f.tick(2);f.c.damage(20);f.tick(.5);const a=f.c.targets[0];Object.assign(a,{x:0,y:-45,z:110,hp:.1,maxHp:3,speed:0});f.c.setFiring(true);f.tick(.2);assert.ok(f.c.state.kills>=1);assert.equal(f.c.state.hp,80.35);assert.ok(f.c.state.xp>0)
  f.park();f.tick(3);f.c.damage(9999);assert.equal(f.c.state.over,true);const time=f.c.state.elapsed;f.tick(2);assert.equal(f.c.state.elapsed,time);f.c.stop();assert.equal(f.c.targets.length,0);assert.equal(f.c.effects.length,0);f.c.start();assert.equal(f.c.state.hp,100);assert.equal(f.c.state.ammo,60);assert.equal(f.c.state.level,1);assert.deepEqual(f.c.state.ranks,{})
  checks.push('Kill healing and XP, death freeze, restart and mode cleanup')
 }
@@ -165,8 +168,8 @@ for(const [id,kind]of [['missile','missile'],['drone','drone'],['secondary','bul
  checks.push('Actual collision damage with contact cooldown')
 }
 {
- const f=fixture();for(const u of UPGRADES)f.grant(u.id)
+ const f=fixture();for(const u of UPGRADES.filter(u=>!u.single))f.grant(u.id)
  for(let t=0;t<12000;t++){if(f.c.state.over)f.c.start();while(f.c.state.selecting)f.c.chooseUpgrade(f.c.state.choices[0].id);f.p.y-=1.4;f.p.yaw=Math.sin(t*.001);f.p.rolling=false;f.c.setFiring(true);f.c.step(.02);for(const key of ['hp','shield','ammo','elapsed','xp'])assert.ok(Number.isFinite(f.c.state[key]),key);assert.ok(f.c.targets.length<40&&f.c.effects.length<1000)}
  checks.push('Four-minute mixed-system simulation has bounded actors and finite state')
 }
-const report={version:'1.8.1',passed:true,baseVersion:'1.0.0',upgradeCount:UPGRADES.length,checks};assert.equal(UPGRADES.length,18);await writeFile(new URL('../artifacts/combat-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))
+const report={version:'1.8.1',passed:true,baseVersion:'1.0.0',upgradeCount:UPGRADES.length,checks};assert.equal(UPGRADES.length,26);await writeFile(new URL('../artifacts/combat-validation.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2))

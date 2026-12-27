@@ -1,6 +1,14 @@
-import {structures,sizes} from './fortress.js'
+import {hull} from './ocean.js'
+import {axes,modelScale} from './hulls.js'
+import {specialFX} from './skill-effects.js'
+import {fieldEffects} from './field-effects.js'
+import {relief,swell,veins,lightTable} from './terrain-light.js'
+import {HQ_SCALE,MAIN_DECK} from './battle-scale.js'
+import {drawParticles} from './particles.js?v=3.8.2'
+import {tips} from './player-fleet.js?v=3.8.2'
+import {structures,sizes} from './fortress.js?v=3.8.2'
 import {paintMap} from './campaign.js'
-import {prototypeRows,mountSpecial} from './arsenal.js'
+import {prototypeRows,mountSpecial} from './arsenal.js?v=3.8.2'
 // Sprite-stack fighter scene — a small software renderer.
 //
 // Everything is drawn into one low-resolution pixel buffer, the way the technique works:
@@ -11,15 +19,34 @@ import {prototypeRows,mountSpecial} from './arsenal.js'
 // Two views share one camera: the overhead sprite-stack view, and a chase view from behind
 // the jet. The camera slides between them, so the switch is a single continuous move.
 import { fittedSlices, smokePoints } from './hardpoints.js'
-import { UNIT_MODELS, UNIT_STYLES } from './unit-models.js?v=2.4.0'
-import { buildVoxelMesh } from './voxel-mesh.js'
+import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
+import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
 import { drawVoxelMesh } from './voxel-renderer.js'
-const combatMeshes=Object.fromEntries(Object.entries({...UNIT_MODELS,...structures}).map(([id,voxels])=>[id,buildVoxelMesh(voxels)]))
+const silhouettes=new Map()
+function footprint(id){
+ if(!silhouettes.has(id)){
+  const mask=new Uint8Array(128*128)
+  for(const [x,y] of structures[id])mask[(y+64)*128+x+64]=1
+  silhouettes.set(id,mask)
+ }
+ return silhouettes.get(id)
+}
+const combatMeshes=Object.create(null)
+const isRotor=([x,y,z])=>z===10&&y<22
+function combatMesh(id){
+  const voxels=structures[id]||UNIT_MODELS[id]
+  if(!voxels)return null
+  if(!combatMeshes[id]&&(id==='heli')){
+    combatMeshes[id]=buildVoxelMesh(voxels.filter(p=>!isRotor(p)))
+    combatMeshes[id+'Rotor']=buildVoxelMesh(voxels.filter(isRotor).map(([x,y,z,col])=>[x,y+1,z,col]))
+  }
+  return combatMeshes[id]??=buildVoxelMesh(voxels)
+}
 import {
   JET_W, JET_L, JET_H, JET_PALETTE, decodeJet,
   JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_ENGINE_R, JET_NOZZLE_K,
   JET_WINGTIP_A, JET_WINGTIP_K, JET_WINGTIP_Y,
-} from './jet-model.js'
+} from './jet-model.js?v=3.8.2'
 import { buildCockpit, drawCockpit } from './cockpit.js'
 export const DEFAULT_PARAMS = {
   speed: 92,
@@ -54,9 +81,7 @@ export const DEFAULT_PARAMS = {
   canopyColor: '#1e8ca0',
 }
 // ───────────────────────────────────────────────────────────── constants
-const N = 2048 // world size (wraps)
-const NM = N - 1
-const NSHIFT = 11
+
 const HMAX = 40 // tallest terrain stack, trees included
 const NC = 1024 // cloud map size (wraps)
 const NCM = NC - 1
@@ -222,8 +247,15 @@ function makeJet(x, y, z, yaw) {
 }
 export function createScene(initial) {
   let p = { ...initial },territory=0,aircraftSpec=null
-  function setRegion(id,plane){
-    const changed=territory!==id
+  let N=2048,NM=N-1,NSHIFT=11
+  // Frontline uses 2 metres per terrain sample, including the field stamp and the sight rays.
+  let cellShift=0
+  const terrainIndex=(x,y)=>(((y>>cellShift)&NM)<<NSHIFT)|((x>>cellShift)&NM)
+  function setRegion(id,plane,large=false){
+    cellShift=large?1:0
+    const size=large?4096:2048
+    const changed=territory!==id||N!==size
+    if(N!==size){N=size;NM=N-1;NSHIFT=large?12:11;heightMap=new Uint8Array(N*N);matMap=new Uint8Array(N*N)}
     territory=id;aircraftSpec=plane
     rebuildPalettes()
     if(changed){worldDirty=0;buildWorld()}
@@ -272,6 +304,7 @@ export function createScene(initial) {
   const jetPalLit = new Uint32Array(96) // one tone up, for surfaces turned to the sun
   const jetPalDim = new Uint32Array(96) // one tone down, for surfaces turned away
   let outlineCol = 0
+  const tint=new Uint32Array(NMAT*8),detailed=!initial.stockModel
   const topLit = new Uint32Array(NMAT)
   const topShade = new Uint32Array(NMAT)
   const sideLit = new Uint32Array(NMAT)
@@ -340,6 +373,7 @@ export function createScene(initial) {
     for (let m = 0; m < NMAT; m++) {
       const t = grade(paintMap(territory,m,MAT_TOP[m]), tod, 1)
       const s = grade(territory?paintMap(territory,m,MAT_SIDE[m]).map(c=>c*.69):MAT_SIDE[m], tod, 1)
+      lightTable(tint,m,t,territory,pack)
       topLit[m] = pack(t[0], t[1], t[2])
       sideLit[m] = pack(s[0], s[1], s[2])
       topShade[m] = pack(t[0] * 0.62, t[1] * 0.67, t[2] * 0.8)
@@ -386,8 +420,8 @@ export function createScene(initial) {
     if (tod === 'sunset') { sunX = 0.95; sunY = 0.5 } else if (tod === 'night') { sunX = 0.3; sunY = 0.42 } else { sunX = 0.5; sunY = 0.32 }
   }
   // ── the world: a height and a material per ground pixel
-  const heightMap = new Uint8Array(N * N)
-  const matMap = new Uint8Array(N * N)
+  let heightMap = new Uint8Array(N * N)
+  let matMap = new Uint8Array(N * N)
   const cloudN = new Uint8Array(NC * NC)
   const nz = new Uint8Array(256 * 256)
   let spawnX = N / 2
@@ -397,13 +431,13 @@ export function createScene(initial) {
   function prepareField(a){
     if(!landCopy)landCopy=[heightMap.slice(),matMap.slice()]
     fields.push(a)
-    const main=a.type==='hq',length=main?115:a.type==='base5'?92:a.type==='base3'?74:a.hitRadius+6
-    const width=main?80:a.hitRadius+9,sn=Math.sin(a.yaw),cs=Math.cos(a.yaw)
+    const main=a.type==='hq',length=main?115*HQ_SCALE:a.type==='base5'?92:a.type==='base3'?74:a.hitRadius+6
+    const width=main?80*HQ_SCALE:a.hitRadius+9,sn=Math.sin(a.yaw),cs=Math.cos(a.yaw)
     const radius=Math.ceil(Math.hypot(width,length)+23)
     for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++){
       const u=Math.abs(x*cs+y*sn)-width,v=Math.abs(x*sn-y*cs)-length
       const edge=Math.max(u,v,(u+v+7)*.72)
-      const k=((((a.y+y)|0)&NM)<<NSHIFT)|(((a.x+x)|0)&NM)
+      const k=terrainIndex(a.x+x,a.y+y)
       const n=edge+Math.sin(x*.14+y*.09)*2+Math.cos(y*.35)*1.5
       if(n>16)continue
       const f=clamp((n-3)/13,0,1)
@@ -583,6 +617,12 @@ export function createScene(initial) {
   let pointerIdle = 99
   let burn = 0 // afterburner, eased in after the intro
   let boost = 0 // 0..1: how hard the thrusters are being pushed (hold)
+  let dashLeft=0,dashCD=0,burst=0
+  function dash(){
+    if(dashCD>0)return false
+    dashLeft=.5;dashCD=combatFlight?.loadout?.overclock?2.5:5
+    return true
+  }
   let boostKey = false
   let padThrust = 0 // 0..1: how far a game controller's trigger is squeezed
   let keyTurn = 0 // flying with the keys: −1 left … +1 right
@@ -601,11 +641,26 @@ export function createScene(initial) {
   let combatEffects = []
   let combatFlight = null
   const stockRows=sliceA.map((a,i)=>({a,b:sliceB[i],c:sliceC[i]}))
+  let maskWidth=JET_W,activeMask=shadowMask
+  function updateSilhouette(flight){
+    if(!flight){
+      activeMask=shadowMask;maskWidth=JET_W
+    }else{
+      maskWidth=64;activeMask=new Uint8Array(maskWidth*JET_L)
+    }
+    jetTop.w=maskWidth;jetTop.cells=new Uint8Array(maskWidth*JET_L)
+    for(const row of fitted)for(let n=0;n<row.a.length;n++){
+      const x=Math.floor(row.a[n]+maskWidth/2),k=Math.round(PIV_K-row.b[n])
+      if(x<0||x>=maskWidth||k<0||k>=JET_L)continue
+      const i=x+k*maskWidth;activeMask[i]=1;jetTop.cells[i]=1+Math.min(2,(row.c[n]-1)>>4)
+    }
+  }
   let fitted=stockRows,layoutKey='',damageClock=0
   function applyFlight(value){
     const layout=value?[value.plane||0,value.rotor||0,...(value.evolved||[]),...Object.keys(value.loadout||{}),':',...Object.keys(value.parts||{}),':',...(value.suppressed||[])].join('|'):''
     if(layout!==layoutKey){
       fitted=layout?mountSpecial(fittedSlices(prototypeRows(stockRows,value,PIV_K),value,PIV_K),value,PIV_K):stockRows
+      updateSilhouette(value)
       layoutKey=layout
     }
     combatFlight=value
@@ -634,6 +689,9 @@ export function createScene(initial) {
   // the view: 0 = overhead, 1 = behind the jet, 2 = in the cockpit, and anywhere between while it moves
   const viewIndex = (v) => (v === 'cockpit' ? 2 : v === 'chase' ? 1 : 0)
   let viewTarget = viewIndex(p.view)
+  const levelFlight=()=>!!p.levelTop&&viewTarget===0
+  const cruise=110
+  let priorAltitude=null
   // How much of each view the camera is in. Each weight glides to its goal through three soft
   // stages, so a change starts and ends gently, goes straight from any view to any other, and
   // can be redirected half-way without a jolt.
@@ -698,7 +756,7 @@ export function createScene(initial) {
       vQ = 0
       vTan = 1
       vLean = 1
-      vS = viewportScale
+      vS = viewportScale*(combatFlight?.fieldSize ? .79 : 1)
       vCy = H >> 1
       vSteerY = vCy
       vRoll = 0
@@ -707,11 +765,11 @@ export function createScene(initial) {
     } else {
       // Each view is a camera pose; the frame shows a blend of the three.
       // chase: behind the jet (under boost it closes in a little, which widens the view)
-      const dist = clamp(p.chaseDistance, 1, 8) * JET_L * sc * (1 - 0.16 * boost)
+      const dist = clamp(p.chaseDistance, 1, 8) * JET_L * sc * (1 - 0.16 * (combatFlight?.fieldSize?0:boost))
       const zoomIn = combatFlight?.approach==null ? 1 : .68+.32*clamp((combatFlight.approach-2)/2,0,1)
       const zoom = zoomIn*Math.max(1, (clamp(p.chaseSize, 0.05, 0.6) * W) / (JET_W * sc))
       // cockpit: at the pilot's eyes, looking at a point ahead of the nose
-      const focalIn = W * 0.6 * (1 - 0.1 * boost)
+      const focalIn = W * 0.6 * (1 - 0.1 * (combatFlight?.fieldSize?0:boost))
       const ahead = COCKPIT_LOOK * vK
       const sn = Math.sin(lead.yaw)
       const cs = Math.cos(lead.yaw)
@@ -719,7 +777,7 @@ export function createScene(initial) {
       cam.y += (lead.y - cs * ahead - follow.y) * vK
       cam.alt += (lead.z + COCKPIT_EYE * sc - follow.alt) * vK
       vQ = vC / dist + vK / COCKPIT_LOOK
-      vS = viewportScale * Math.exp(vC * Math.log(zoom) + vK * Math.log(focalIn / COCKPIT_LOOK))
+      vS = viewportScale * Math.exp(top*Math.log(combatFlight?.fieldSize ? .79 : 1) + vC * Math.log(zoom) + vK * Math.log(focalIn / COCKPIT_LOOK))
       // how steeply it looks down: 45° overhead, the chase angle behind, level in the cockpit.
       // The chase camera drops behind the jet as it climbs and rises over it as it dives, and
       // camFix lifts or lowers it to stay clear of the hills and out of the cloud layer.
@@ -734,12 +792,12 @@ export function createScene(initial) {
       vTan = Math.max(vLean + camFix * vQ * free, (camFloor - cam.alt) * vQ * free, (2 - cam.alt) * vQ)
       // where the jet (or, in the cockpit, the horizon) sits in the frame; a climb drops the horizon
       const focal = vS / vQ
-      const cyChase = (H >> 1) + H * (0.14 - 0.03 * boost)
+      const cyChase = (H >> 1) + H * (0.14 - 0.03 * (combatFlight?.fieldSize?0:boost))
       const cyIn = pivotY + focal * Math.tan(clamp(lead.pitch * 0.8, -0.6, 0.6))
       vCy = top * (H >> 1) + vC * cyChase + vK * cyIn
       vSteerY = top * (H >> 1) + vC * cyChase + vK * H * 0.34
       // in the cockpit the view rolls and turns exactly with the jet
-      vRoll = lead.roll * vK
+      vRoll = combatFlight?.fieldSize?0:lead.roll*vK
       const behind = cam.yaw + yawDiff
       vYaw = cam.yaw + yawDiff * (vC + vK) + wrapAngle(-lead.yaw - behind) * vK
       // the jet fades away as the camera moves into it
@@ -751,14 +809,14 @@ export function createScene(initial) {
   }
   /** how long the afterburner flames are, in jet pixels (before the flicker) */
   function flameLength() {
-    return (0.07 + 0.17 * p.afterburner) * JET_L * burn * clamp(1.6 - spreadNow * 0.6, 0, 1) * (1 + 1.6 * boost)
+    return (0.07 + 0.17 * p.afterburner) * JET_L * burn * clamp(1.6 - spreadNow * 0.6, 0, 1) * (1 + 1.6 * boost + 2.3 * burst)
   }
   /** how far the flames bend: the exhaust trails round the inside of a turn */
   function flameBend() {
     const lead = jets[0]
     return lead ? clamp(lead.yawRate / Math.max(0.1, p.agility), -1, 1) * 0.36 : 0
   }
-  const groundAt = (x, y) => heightMap[(((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)]
+  const groundAt = (x, y) => heightMap[terrainIndex(x,y)]
   /** the tallest ground under a jet and along the next stretch of its path */
   function groundAhead(j, speed) {
     const sn = Math.sin(j.yaw)
@@ -776,14 +834,21 @@ export function createScene(initial) {
   const jetSize = () => clamp(p.jetScale || 1, 0.4, 2)
   const formX = () => JET_W * 1.2 * jetSize() + 2
   const formY = () => JET_L * 0.74 * jetSize()
-  function resetFlight() {
-    smoke.fill(0);damageClock=0;energy=1
-    const yaw = 0.9
-    jets = [makeJet(spawnX, spawnY, p.altitude, yaw)]
-    cam.x = follow.x = spawnX
-    cam.y = follow.y = spawnY
-    cam.yaw = -yaw * p.cameraFollow
-    cam.alt = follow.alt = p.altitude
+  function resetFlight(start) {
+    smoke.fill(0);damageClock=0;energy=1;dashLeft=dashCD=burst=0
+    const yaw=start?.yaw??.9,sx=start?.x??spawnX,sy=start?.y??spawnY
+    priorAltitude=null
+    const startZ=levelFlight()?cruise:p.altitude
+    jets = [makeJet(sx,sy,startZ,yaw)]
+    cam.x = follow.x = sx
+    cam.y = follow.y = sy
+    cam.yaw = start?0:-yaw*p.cameraFollow
+    if(start){
+      wChase.fill(viewTarget===1?1:0);wCock.fill(viewTarget===2?1:0)
+      vC=wChase[2];vK=wCock[2]
+      keyMode=true;pointerOn=false
+    }
+    cam.alt = follow.alt = startZ
     camFix = 0
     camFloor = 0
     floorS = 0
@@ -824,7 +889,10 @@ export function createScene(initial) {
       prev.accentColor !== p.accentColor || prev.canopyColor !== p.canopyColor
     ) rebuildPalettes()
     if (prev.intro !== p.intro && p.intro) { introT = 0; burn = 0 }
-    if (prev.view !== p.view) viewTarget = viewIndex(p.view)
+    if (prev.view !== p.view) {
+      viewTarget = viewIndex(p.view)
+      if(p.levelTop&&(p.view==='top'||prev.view==='top'))pointerOn=false
+    }
     syncWingmen()
   }
   function resize(w, h) {
@@ -875,7 +943,7 @@ export function createScene(initial) {
    */
   function setKeys(turn, climb, boostHeld, thrust = 0) {
     keyTurn = clamp(turn, -1, 1)
-    keyClimb = clamp(climb, -1, 1)
+    keyClimb = levelFlight()?0:clamp(climb, -1, 1)
     boostKey = boostHeld
     padThrust = clamp(thrust, 0, 1)
     if (keyTurn !== 0 || keyClimb !== 0) keyMode = true
@@ -921,11 +989,26 @@ export function createScene(initial) {
     const boostGoal = pushing ? 1 : introDone ? padThrust : 0
     boost += (boostGoal - boost) * (1 - Math.exp(-dt * (boostGoal > boost ? 5 : 2.4)))
     if (boost < 0.0005 && boostGoal === 0) boost = 0
+    const fixed=levelFlight()
+    if(fixed){
+      priorAltitude??={z:jets[0].z,goal:altGoal}
+      follow.alt=jets[0].z=altGoal=cruise
+      climbV=climbTilt=keyClimb=0
+    }else if(priorAltitude){
+      const j=jets[0]
+      follow.alt=j.z=Math.max(priorAltitude.z,groundAt(j.x,j.y)+p.clearance)
+      altGoal=priorAltitude.goal
+      priorAltitude=null;floorS=0
+    }
     // Kinetic energy changes gradually with vertical velocity and sustained G load.
     const lift=clamp(climbV/Math.max(1,p.speed*.55),-1,1)
     const turnLoad=clamp(Math.abs(jets[0].yawRate)/1.6,0,1)
     energy=combatFlight?energy+(1-(.21*lift+.16*turnLoad**2)*(1-.6*boost)-energy)*(1-Math.exp(-dt*1.45)):1
-    const speed = p.speed * energy * (combatFlight?.speed || 1) * (1 + (clamp(p.boost, 1, 4) - 1) * boost)
+    dashCD=Math.max(0,dashCD-dt);dashLeft=Math.max(0,dashLeft-dt)
+    if(dashCD<1e-7)dashCD=0
+    burst=dashLeft>0?Math.min(1,(.5-dashLeft)*14,dashLeft*5):0
+    const throttle=1+(clamp(p.boost,1,4)-1)*boost
+    const speed=combatFlight?.docked&&dashLeft<=0?0:p.speed*energy*(combatFlight?.speed||1)*(throttle+(Math.max(4.1,throttle+.85)-throttle)*burst)
     speedNow = speed
     spreadNow += (p.spread - spreadNow) * (1 - Math.exp(-dt * 11))
     const lead = jets[0]
@@ -933,13 +1016,13 @@ export function createScene(initial) {
     // how low and how high it may fly: it skims whatever ground lies ahead, with a little
     // room to spare, so it can get close but never hit anything; the ceiling is a setting
     const clearance = clamp(p.clearance, 2, 60)
-    const floorNow = groundAhead(lead, speed) + clearance
+    const floorNow = fixed?0:groundAhead(lead, speed) + clearance
     if (floorS === 0) floorS = floorNow
     floorS += (floorNow - floorS) * (1 - Math.exp(-dt * (floorNow > floorS ? 9 : 3)))
     const altLo = floorS
     const altHi = Math.max(altLo, p.altitude, clamp(p.ceiling, 20, 900))
     const climbMax = speed * 0.55
-    const chase = vC + vK > 0.5 // flying from behind or from the seat
+    const chase = !fixed && vC + vK > 0.5 // flying from behind or from the seat
     // where to turn and, from behind, how high to fly
     let want = 0
     let flown = false // true while the player is choosing the height
@@ -947,7 +1030,7 @@ export function createScene(initial) {
     const steering = p.followPointer && pointerOn && pointerIdle < 5
     if (!introDone) {
       want = 0
-    } else if (keyMode || (combatFlight && (Math.abs(keyTurn) > .02 || (combatFlight.approach!=null&&!steering)))) {
+    } else if (keyMode || (combatFlight && (Math.abs(keyTurn) > .02 || ((combatFlight.fieldSize||combatFlight.approach!=null)&&!steering)))) {
       want = keyTurn * maxRate
       altGoal += keyClimb * stick * climbMax * dt
       flown = true
@@ -982,23 +1065,31 @@ export function createScene(initial) {
     lead.roll += (rollTarget - lead.roll) * (1 - Math.exp(-dt * (combatFlight ? 10 : 5)))
     lead.vx = Math.sin(lead.yaw) * speed
     lead.vy = -Math.cos(lead.yaw) * speed
-    lead.x += lead.vx * dt
-    lead.y += lead.vy * dt
-    // height: left alone it drifts back to cruising; it climbs and dives at a limited rate
-    if (!flown) altGoal += (p.altitude - altGoal) * (1 - Math.exp(-dt * 0.9))
-    altGoal = clamp(altGoal, altLo, altHi)
-    let dz = (altGoal + Math.sin(time * 0.9) * 1.5 - lead.z) * (1 - Math.exp(-dt * 3))
-    dz = clamp(dz, -climbMax * dt, climbMax * dt)
-    if(territory===7)lead.x+=dt*(23*Math.sin(time*1.7)+17*Math.cos(time*.77))
-    if(territory===3&&Math.sin(time*1.1+lead.x*.009)>.28)dz+=dt*42
-    lead.z += dz
-    // last resort: never closer to what is right underneath than most of the clearance
-    const hard = groundAt(lead.x, lead.y) + clearance * 0.7
-    if (lead.z < hard) lead.z += (hard - lead.z) * (1 - Math.exp(-dt * 22))
-    climbV += (dz / Math.max(dt, 1e-4) - climbV) * (1 - Math.exp(-dt * 6))
-    // nose up in a climb, down in a dive (the gentle cruise bob does not count)
-    const climbing = Math.sign(climbV) * Math.max(0, Math.abs(climbV) - 3)
-    climbTilt = clamp((climbing / Math.max(20, speed)) * 1.25, -0.5, 0.5)
+    if(combatFlight?.fieldSize&&dt>0){
+      // Let the pilot steer away. Only the component crossing a border is stopped.
+      const limit=combatFlight.fieldSize
+      lead.vx=clamp(lead.vx,-lead.x/dt,(limit-lead.x)/dt)
+      lead.vy=clamp(lead.vy,-lead.y/dt,(limit-lead.y)/dt)
+      speedNow=Math.hypot(lead.vx,lead.vy)
+    }
+    lead.x+=lead.vx*dt;lead.y+=lead.vy*dt
+    if(!combatFlight?.docked&&territory===7)lead.x+=dt*(23*Math.sin(time*1.7)+17*Math.cos(time*.77))
+    if(!fixed){
+      // height: left alone it drifts back to cruising; it climbs and dives at a limited rate
+      if (!flown) altGoal += (p.altitude - altGoal) * (1 - Math.exp(-dt * 0.9))
+      altGoal = clamp(altGoal, altLo, altHi)
+      let dz = (altGoal + Math.sin(time * 0.9) * 1.5 - lead.z) * (1 - Math.exp(-dt * 3))
+      dz = clamp(dz, -climbMax * dt, climbMax * dt)
+      if(!combatFlight?.docked&&territory===3&&Math.sin(time*1.1+lead.x*.009)>.28)dz+=dt*42
+      lead.z += dz
+      // last resort: never closer to what is right underneath than most of the clearance
+      const hard = groundAt(lead.x, lead.y) + clearance * 0.7
+      if (lead.z < hard) lead.z += (hard - lead.z) * (1 - Math.exp(-dt * 22))
+      climbV += (dz / Math.max(dt, 1e-4) - climbV) * (1 - Math.exp(-dt * 6))
+      // nose up in a climb, down in a dive (the gentle cruise bob does not count)
+      const climbing = Math.sign(climbV) * Math.max(0, Math.abs(climbV) - 3)
+      climbTilt = clamp((climbing / Math.max(20, speed)) * 1.25, -0.5, 0.5)
+    }
     const pitchTarget = Math.abs(lead.yawRate / maxRate) * 0.1 + climbTilt
     lead.pitch += (pitchTarget - lead.pitch) * (1 - Math.exp(-dt * 4))
     // the pilot's head: it leans into a turn, sinks in a climb and under thrust, lifts in a
@@ -1026,7 +1117,7 @@ export function createScene(initial) {
       j.roll += (lead.roll - j.roll) * (1 - Math.exp(-dt * 3.2))
       j.pitch = lead.pitch
       j.z += (lead.z + Math.sin(time * 1.1 + i * 2) * 1.2 - j.z) * (1 - Math.exp(-dt * 3))
-      j.z = Math.max(j.z, groundAt(j.x, j.y) + clearance * 0.7)
+      j.z = fixed?cruise:Math.max(j.z, groundAt(j.x, j.y) + clearance * 0.7)
     }
     for (const j of jets) {
       const gNow = clamp(Math.abs(lead.yawRate) / maxRate + boost * 0.9 + Math.abs(climbTilt), 0, 1)
@@ -1040,8 +1131,9 @@ export function createScene(initial) {
         const ax = axes(j)
         for (let w = 0; w < 2; w++) {
           const sc = jetSize()
-          const a = (w === 0 ? -WINGTIP_A : WINGTIP_A) * sc
-          const b = (PIV_K - WINGTIP_K) * sc
+          const tip=j===jets[0]?tips[combatFlight?.plane||0]:tips[0]
+          const a = (w===0?-tip[0]:tip[0])*sc
+          const b = (PIV_K - tip[1]) * sc
           const hy = (WINGTIP_Y - PIV_Y) * sc
           const o = j.trailHead * 4
           j.trail[w][o] = j.x + a * ax.rx + b * ax.fx + hy * ax.ux
@@ -1113,13 +1205,13 @@ export function createScene(initial) {
     vC = wChase[2]
     vK = wCock[2]
     // camera: ahead of the leader, turning part of the way with it
-    const look = (22 + 16 * boost) * (1 - vC - vK)
+    const look = (combatFlight?.fieldSize?10:22 + 16 * boost) * (1 - vC - vK)
     const tx = lead.x + Math.sin(lead.yaw) * look
     const ty = lead.y - Math.cos(lead.yaw) * look
     const kc = 1 - Math.exp(-dt * 3.5)
     follow.x += lead.vx * dt + (tx - (follow.x + lead.vx * dt)) * kc
     follow.y += lead.vy * dt + (ty - (follow.y + lead.vy * dt)) * kc
-    cam.yaw += (-lead.yaw * clamp(p.cameraFollow, 0, 1) - cam.yaw) * (1 - Math.exp(-dt * (combatFlight ? 4 : 1.6)))
+    cam.yaw += ((combatFlight?.fieldSize?0:-lead.yaw * clamp(p.cameraFollow, 0, 1)) - cam.yaw) * (1 - Math.exp(-dt * (combatFlight ? 4 : 1.6)))
     follow.alt += (lead.z - follow.alt) * (1 - Math.exp(-dt * 3))
     // the chase camera keeps clear of the hills behind the jet, and stays out of the cloud
     // layer: under it while the jet is low, over it otherwise
@@ -1146,29 +1238,6 @@ export function createScene(initial) {
     updateView()
   }
   // the jet's own axes in the world (x right, y down the map, z up)
-  function axes(j) {
-    const cs = Math.cos(j.yaw)
-    const sn = Math.sin(j.yaw)
-    const roll = j.roll
-    const cr = Math.cos(roll)
-    const sr = Math.sin(roll)
-    // right wing dips for a positive roll
-    const rx = cs * cr
-    const ry = sn * cr
-    const rz = -sr
-    const u2x = cs * sr
-    const u2y = sn * sr
-    const u2z = cr
-    const cp = Math.cos(j.pitch)
-    const sp = Math.sin(j.pitch)
-    const fx = sn * cp + u2x * sp
-    const fy = -cs * cp + u2y * sp
-    const fz = u2z * sp
-    const ux = u2x * cp - sn * sp
-    const uy = u2y * cp + cs * sp
-    const uz = u2z * cp
-    return { rx, ry, rz, fx, fy, fz, ux, uy, uz, cr }
-  }
   // ── drawing
   //
   // One camera covers both views. A world point lands on screen at
@@ -1241,10 +1310,19 @@ export function createScene(initial) {
     const tW1 = ((time * 6) | 0) & 1023
     const tW2 = ((time * 4) | 0) & 1023
     const tF = (time * 36) | 0
+    const tide=Math.floor(time*(territory===7?16:6)),crest=territory===7?201:231
+    const foamEdge=territory===6?pack(76,132,188):territory===3?pack(207,149,141):pack(128,208,221)
+    const iceEdge=pack(108,176,208),melt=pack(255,183,45),coal=pack(114,52,52)
+    const panel=pack(67,102,127),glass=pack(118,185,197)
+    const street=pack(214,181,114),neon=pack(251,195,97),track=pack(57,74,94)
     const sx = sunX
     const sy = sunY
     const isc = 1 / jetSize()
     const reach = JET_L * 0.75 * jetSize() + 3
+    const airborne=p.shadow&&combatActors.find(a=>a.type==='boss'&&!a.ground&&!a.marine&&!a.masked&&!a.dead&&structures[a.model])
+    const hull=airborne&&footprint(airborne.model)
+    const dxHull=hull?bx+airborne.x-cam.x+sx*airborne.z:0,dyHull=hull?by+airborne.y-cam.y+sy*airborne.z:0
+    const rcHull=hull?Math.cos(airborne.yaw)/sizes[airborne.model]:0,rsHull=hull?Math.sin(airborne.yaw)/sizes[airborne.model]:0
     let nShadow = 0
     if (p.shadow && introT > 0.3) {
       for (let j = 0; j < jets.length && j < 3; j++) {
@@ -1374,7 +1452,7 @@ export function createScene(initial) {
         // terrain
         const gx = wx | 0
         const gy = wy | 0
-        const idx = ((gy & NM) << NSHIFT) | (gx & NM)
+        const idx = terrainIndex(gx,gy)
         const h = territory===7&&_m[idx]<4?Math.round(2+2*Math.sin(gx*.086+gy*.052+time*3)):_h[idx]
         let cY = _cy[px]
         const yT = rowNow[h]
@@ -1387,6 +1465,13 @@ export function createScene(initial) {
           const sv = _cn[((((gy + csy) | 0) & NCM) << NCSHIFT) | (((gx + csx) | 0) & NCM)]
           if ((sv & 15) > 1 && sv >> 4 < rankMax) shade = 1
         }
+        if(hull&&shade===0){
+          const x=gx-dxHull+sx*h,y=gy-dyHull+sy*h
+          if(Math.abs(x)<132&&Math.abs(y)<132){
+            const i=Math.floor(x*rcHull+y*rsHull+64.5),j=Math.floor(y*rcHull-x*rsHull+64.5)
+            if((i|j)>>>7===0&&hull[j*128+i])shade=1
+          }
+        }
         if (shade === 0 && nShadow > 0) {
           for (let j = 0; j < nShadow; j++) {
             const dx = gx - sjx[j] + sx * h
@@ -1394,9 +1479,9 @@ export function createScene(initial) {
             if (dx > -reach && dx < reach && dy > -reach && dy < reach) {
               const a = (dx * srx[j] + dy * sry[j]) * sic[j]
               const b = (dx * sfx[j] + dy * sfy[j]) * isc
-              const i = Math.floor(a + JET_W / 2)
+              const i = Math.floor(a + maskWidth / 2)
               const k = Math.floor(PIV_K - b + 0.5)
-              if (i >= 0 && i < JET_W && k >= 0 && k < JET_L && shadowMask[k * JET_W + i] === 1) { shade = 1; break }
+              if (i >= 0 && i < maskWidth && k >= 0 && k < JET_L && activeMask[k * maskWidth + i] === 1) { shade = 1; break }
             }
           }
         }
@@ -1404,7 +1489,22 @@ export function createScene(initial) {
         let side
         if (mat < 4) {
           top = shade ? topShade[mat] : topLit[mat]
-          if (mat === 3) {
+          if(detailed&&!shade){
+            const cell=((gy&255)<<8)|(gx&255)
+            const lamp=relief[cell]
+            const wave=swell[(((gy-tide)&255)<<8)|((gx+tW2)&255)]
+            top=tint[(mat<<3)+lamp]
+            if(mat===3){
+              const surf=(veins[cell]+tF*2)&255
+              top=surf<43||wave>194?foamCol:surf<96?foamEdge:top
+            }else if(fine){
+              const ripple=swell[(((gy+tW2)&255)<<8)|((gx-tW1)&255)]
+              if(wave>crest&&ripple>90)top=wave>235&&ripple>157?sparkB:mat>0||territory===7?foamEdge:sparkA
+              else if(wave>178&&ripple>140)top=tint[(mat<<3)+Math.min(7,lamp+2)]
+              else if(wave<48)top=tint[(mat<<3)+(lamp>>1)]
+              if(territory===4&&mat>0&&veins[cell]>245&&wave>90)top=foamEdge
+            }
+          }else if (mat === 3) {
             if (((_nz[((gy & 255) << 8) | (gx & 255)] + tF) & 255) < 120) top = shade ? topShade[2] : foamCol
           } else if (shade === 0 && fine) {
             const n1 = _nz[((gy & 255) << 8) | (((gx + tW1) >> 2) & 255)]
@@ -1417,6 +1517,20 @@ export function createScene(initial) {
         } else {
           top = shade ? topShade[mat] : topLit[mat]
           side = shade ? sideShade[mat] : sideLit[mat]
+          if(detailed&&fine&&!shade){
+            const cell=((gy&255)<<8)|(gx&255),ridge=relief[cell],line=veins[cell]
+            top=tint[(mat<<3)+ridge]
+            if(territory===1&&line>253&&ridge<3)top=iceEdge
+            if(territory===2&&mat>=6)top=tint[(mat<<3)+((line+ridge*24)>>6)]
+            if(territory===3&&mat===13)top=line>196?melt:line<25?coal:top
+            if(territory===5){
+              const a=((gx>>cellShift)&NM)%34,b=((gy>>cellShift)&NM)%34
+              if(mat===12||mat===4)top=(a===3&&b%8<4||b===3&&a%8<4)?street:track
+              else if(a===8||b===8||a===32||b===32)top=side
+              else if(a>=14&&a<26&&b>=14&&b<22)top=b%3===0?side:tint[(mat<<3)+6]
+            }
+            if(territory===6&&mat===9)top=ridge<3?side:((line+tF)>>5)%7?neon:street
+          }
         }
         if (fog > 0) {
           top = mixHaze(top, keep, fog)
@@ -1425,8 +1539,16 @@ export function createScene(initial) {
         // the wall of this column, where it starts …
         if (yR < cY) {
           if (yR < rowLo) yR = rowLo
+          const windows=territory===5&&fine&&h>5&&mat>=6&&!shade&&((gx+gy)&3)!==0
           for (let y = yR, o = yR * W + px; y < cY; y++, o += W) {
-            if (_fb[o] === 0) { _fb[o] = side; _zb[o] = v }
+            if (_fb[o] === 0) {
+              let wall=side
+              if(windows&&((y-yR)%5===2||(y-yR)%5===3)){
+                const pane=(gx+gy+((y-yR)/5|0)*11)&15
+                wall=pane<2?street:pane<8?glass:panel
+              }
+              _fb[o] = wall; _zb[o] = v
+            }
           }
           cY = yR
         }
@@ -1731,7 +1853,7 @@ export function createScene(initial) {
             const den = 1 + q * V
             if (den < 0.2) continue
             const m = S / den
-            const heat = u * 0.9 + (Math.abs(a) / (rad + 0.01)) * 0.55 + Math.abs(dyv) * 0.3 - 0.16 * boost
+            const heat = u * 0.9 + (Math.abs(a) / (rad + 0.01)) * 0.55 + Math.abs(dyv) * 0.3 - 0.16 * (combatFlight?.fieldSize?0:boost)
             const col = flamePal[heat < 0.28 ? 0 : heat < 0.5 ? 1 : heat < 0.75 ? 2 : heat < 1.0 ? 3 : heat < 1.25 ? 4 : 5]
             const fx = Math.round(vCx + m * (bU + aa * rU + b * fU + lift * uU))
             const fy = Math.round(vCy - m * (bW + aa * rW + b * fW + lift * uW + tn * V) + drop)
@@ -1929,7 +2051,7 @@ export function createScene(initial) {
     const lead = jets[0]
     const sn = Math.sin(lead.yaw)
     const cs = Math.cos(lead.yaw)
-    const m = matMap[((((lead.y + right * sn - ahead * cs) | 0) & NM) << NSHIFT) | (((lead.x + right * cs + ahead * sn) | 0) & NM)]
+    const m = matMap[terrainIndex(lead.x+right*cs+ahead*sn,lead.y+right*sn-ahead*cs)]
     return m >= 12 ? 3 : m >= 4 ? 2 : m >= 2 ? 1 : 0
   }
   const blips = []
@@ -2007,14 +2129,20 @@ export function createScene(initial) {
   function drawUnitGrounding(j){
     if(j.dead||j.decor)return
     if(j.marine){
-      const sn=Math.sin(j.yaw),cs=Math.cos(j.yaw),[length,width]=j.water
-      for(let i=0;i<16;i++)for(const side of [-1,1]){
-        const along=length+i*2.6,across=side*(width*.45+i*.55),x=j.x-sn*along+cs*across,y=j.y+cs*along+sn*across
-        if(!project(x,y,.4))continue
-        const px=Math.round(prX),py=Math.round(prY)
-        if(px<0||py<0||px>=W||py>=H)continue
-        const at=py*W+px;if(zbuf[at]<prV-2)continue
-        fb[at]=i%3===0?pack(176,210,209):pack(111,175,190)
+      const sn=Math.sin(j.yaw),cs=Math.cos(j.yaw),[length,width]=hull(j)
+      const speed=Math.min(1,Math.abs(j.speed??18)/24)
+      for(let i=0;i<42;i++)for(const side of [-1,1]){
+        const phase=time*5.5-i*.49+side*3,t=i/42
+        const along=length*.68+i*(1+speed),across=side*(width*(.82-.27*t)+i*.57+Math.sin(phase)*1.7)
+        const x=j.x-sn*along+cs*across,y=j.y+cs*along+sn*across
+        if(matMap[terrainIndex(x,y)]>=4||!project(x,y,.6+Math.cos(phase)*.52))continue
+        const radius=Math.min(4,Math.ceil((1-t)*2.4*prM))
+        for(let k=-radius;k<=radius;k++){
+          const px=Math.round(prX+cs*k),py=Math.round(prY+sn*k+Math.sin(k+phase)*.7)
+          if(px<0||py<0||px>=W||py>=H||Math.cos(phase+k)<t-.97)continue
+          const at=py*W+px;if(zbuf[at]<prV-2-radius)continue
+          fb[at]=Math.sin(phase+k)>.2?pack(216,248,240):pack(108,192,201)
+        }
       }
     }else if(j.ground){
       if(project(j.x+6,j.y+7,groundAt(j.x,j.y)+.2)){
@@ -2029,12 +2157,20 @@ export function createScene(initial) {
     }
   }
   function drawUnitProp(j) {
-    const id=j.model||j.kind,mesh=combatMeshes[id],style=UNIT_STYLES[id]
+    const id=j.model||j.kind,mesh=combatMesh(id)
     if(!mesh||j.dead)return
     const ax=axes({...j,yaw:j.yaw||0,pitch:j.pitch||0,roll:j.roll||0})
     const basis=[[ax.rx,ax.ry,ax.rz],[-ax.fx,-ax.fy,-ax.fz],[ax.ux,ax.uy,ax.uz]]
-    const size=j.unitScale??(style?.airframe?jetSize()*(j.scale||1):sizes[id]||style?.scale||1)
-    combatFaces+=drawVoxelMesh(mesh,j,basis,size,{x:cam.x,y:cam.y,z:cam.alt,cos:vCos,sin:vSin,q:vQ,scale:vS,tan:vTan,cx:vCx,cy:vCy},fb,zbuf,W,H,[-sunX,-sunY,1.1],p.timeOfDay==='night')
+    const size=modelScale(j,jetSize())
+    const view={x:cam.x,y:cam.y,z:cam.alt,cos:vCos,sin:vSin,q:vQ,scale:vS,tan:vTan,cx:vCx,cy:vCy},light=[-sunX,-sunY,1.1]
+    combatFaces+=drawVoxelMesh(mesh,j,basis,size,view,fb,zbuf,W,H,light,p.timeOfDay==='night')
+    if(id==='heli'){
+      const a=time*14,c=Math.cos(a),s=Math.sin(a)
+      const [right,back,up]=basis
+      const rotor=[right.map((v,k)=>c*v+s*back[k]),back.map((v,k)=>c*v-s*right[k]),up]
+      const hub={x:j.x+ax.fx*size,y:j.y+ax.fy*size,z:j.z+ax.fz*size}
+      combatFaces+=drawVoxelMesh(combatMeshes[id+'Rotor'],hub,rotor,size,view,fb,zbuf,W,H,light,p.timeOfDay==='night')
+    }
   }
   function drawBulletTracer(e,x,y,depth,scale,dot){
     // A frame-to-frame segment nearly disappears when travelling along the camera axis.
@@ -2046,14 +2182,15 @@ export function createScene(initial) {
     if(distance<.1){dx=x-vCx;dy=y-vCy;distance=Math.hypot(dx,dy);if(distance<.1){dx=0;dy=1;distance=1}}
     const visibleLength=clamp(distance,6,34),steps=Math.ceil(visibleLength)
     dx=dx/distance*visibleLength;dy=dy/distance*visibleLength
-    const rim=e.hot?pack(173,68,11):pack(76,24,25)
-    const glow=e.hot?pack(245,133,25):pack(211,45,38)
-    const body=e.hot?pack(255,220,91):pack(255,83,64)
-    const core=e.hot?pack(252,255,221):pack(255,229,202)
+    const rim=e.enemy?pack(76,24,25):pack(135,64,22)
+    const glow=e.enemy?pack(211,45,38):e.hot?pack(255,111,17):pack(226,146,38)
+    const body=e.enemy?pack(255,83,64):pack(255,220,91)
+    const core=e.enemy?pack(255,229,202):pack(255,255,225)
     const radius=e.enemy?Math.max(2,Math.min(4,Math.round(2+scale))):Math.max(1,Math.min(2,Math.round(scale)))
     for(let i=steps;i>=0;i--){
       const t=i/steps,z=depth+(tailDepth-depth)*t,px=x+dx*t,py=y+dy*t
-      dot(px,py,z,glow,1)
+      if(t>.8&&i%3===0)continue
+      dot(px,py,z,glow,t<.48?1:0)
       dot(px,py,z-.1,t<.55?body:glow)
       if(t<.65)dot(px,py,z-.2,core)
     }
@@ -2061,7 +2198,7 @@ export function createScene(initial) {
     dot(x,y,depth-.2,core,Math.max(0,radius-1))
   }
   function drawCombatEffects() {
-    if (!combatActors.length && !combatEffects.length && !combatFlight) return
+    if (!combatActors.length && !combatEffects.length && !combatFlight && burst<=.02) return
     const dot = (x, y, depth, color, radius = 0) => {
       for (let oy = -radius; oy <= radius; oy++) for (let ox = -radius; ox <= radius; ox++) {
         if (radius > 1 && ox * ox + oy * oy > radius * radius) continue
@@ -2070,6 +2207,33 @@ export function createScene(initial) {
         const at = yy * W + xx
         if (zbuf[at] >= depth - 2) fb[at] = color
       }
+    }
+    function plot(x,y,z,col,size,cap=6,bias=0){
+      if(project(x,y,z)&&prX>=-cap&&prX<W+cap&&prY>=-cap&&prY<H+cap)
+        dot(prX,prY,prV-bias,col,Math.min(cap,Math.max(0,Math.round(size*prM))))
+    }
+    if(burst>.02&&vK<.82){
+      const j=jets[0],ax=axes(j),scale=jetSize()
+      // Condensation cone, a receding pressure ring and paired ion trails.
+      const elapsed=.5-dashLeft
+      for(let k=0;k<144;k++){
+        const a=k*Math.PI/72
+        for(let l=0;l<3;l++){
+          const r=l===2?20+elapsed*173:(l?35:27)*burst
+          const x=Math.cos(a)*r,y=(l===2?elapsed*256:r*.77+4)+Math.sin(a)*r*.2,z=Math.sin(a)*r*.53
+          if(l===2&&k%3===0||l===1&&k%5===0)continue
+          plot(j.x+x*ax.rx-y*ax.fx+z*ax.ux,j.y+x*ax.ry-y*ax.fy+z*ax.uy,j.z+x*ax.rz-y*ax.fz+z*ax.uz,l===0?pack(235,255,255):pack(140,227,254),l===2?1:1.6,2)
+        }
+      }
+      for(const side of [-1,1])for(let k=0;k<50;k++){
+        const x=side*(5+k*.1)*scale,y=(19+k*4.8*burst)*scale
+        plot(j.x+x*ax.rx-y*ax.fx,j.y+x*ax.ry-y*ax.fy,j.z+x*ax.rz-y*ax.fz,k<7?pack(237,255,254):pack(67,214,254),scale*(3.6-k*.063),4,2)
+      }
+    }
+    if(combatFlight?.activeId!=null&&vK<.82){
+      const j=jets[0],id=combatFlight.activeId,scale=jetSize(),ax=axes(j)
+      drawUnitProp({...j,x:j.x+ax.ux*scale*2,y:j.y+ax.uy*scale*2,z:j.z+ax.uz*scale*2,model:'special'+id,unitScale:scale})
+      specialFX(id,combatFlight.skillProgress,j,ax,scale,time,plot)
     }
     // During the takeoff roll the twin exhausts brighten as engine speed builds.
     for(const a of combatActors){
@@ -2083,7 +2247,34 @@ export function createScene(initial) {
           dot(prX,prY,prV-.5,i<3?pack(255,250,189):i<6?pack(255,164,54):pack(239,87,33),i<4?1:0)
       }
     }
+    if(combatFlight?.fieldSize){
+      const h=combatFlight.hazard
+      const circle=(p,r,color,z)=>{
+        for(let i=0;i<76;i++){const t=i*.08268;if(i%4<3)plot(p.x+Math.sin(t)*r,p.y+Math.cos(t)*r,z,color,1.1,2,10)}
+      }
+      if(h)circle(h,h.radius+9,pack(255,78,45),h.z+8)
+      if(combatFlight.repairSite&&!combatFlight.repairSite.dead)circle(combatFlight.repairSite,combatFlight.repairRadius,pack(85,255,174),9)
+      for(const a of combatActors)if(a.progress!==undefined)circle(a,260,a.contested?pack(255,182,69):a.control<0?pack(255,99,70):a.control>0?pack(66,235,203):pack(255,202,80),7)
+    }
     for (const e of combatEffects) {
+      if(e.kind==='embers'){
+        for(let i=0;i<28;i++){const t=i*2.399+time,r=Math.sqrt(i)*11;plot(e.x+Math.cos(t)*r,e.y+Math.sin(t)*r,e.z+Math.sin(t)*9,i%3?pack(249,92,26):pack(255,202,82),1+e.life*.42,3)}
+        continue
+      }
+      if(e.kind==='payload'||e.kind==='artillery'){
+        const u=1-e.life/e.maxLife,x=e.x+u*(e.end.x-e.x),y=e.y+u*(e.end.y-e.y),z=e.z+(e.end.z-e.z)*u*u
+        drawUnitProp({x,y,z,yaw:e.yaw,pitch:-Math.atan(6*u),model:'missile',unitScale:.33})
+        for(let i=1;i<7;i++)plot(x,y,z+i*1.4,i<4?pack(255,192,61):pack(183,173,152),1-i*.11,3)
+        for(let i=0;i<24;i++){
+          const r=8+14*(1-u),a=i*Math.PI/12
+          plot(e.end.x+Math.cos(a)*r,e.end.y+Math.sin(a)*r,e.end.z+1,pack(255,177,61),.84,2,2)
+        }
+        continue
+      }
+      if(e.kind==='blast'||e.kind==='flare'){
+        drawParticles(e,plot,groundAt,Math.max(24,tips[combatFlight?.plane||0][0]+4)*jetSize())
+        continue
+      }
       if(e.kind==='laser'||e.kind==='laser-warn'){
         const dx=e.end.x-e.x,dy=e.end.y-e.y,dz=e.end.z-e.z
         const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/2))
@@ -2109,59 +2300,101 @@ export function createScene(initial) {
           }
           previous=next
         }
+        if(!warning)for(let i=0;i<8;i++){
+          const k=(i*.618+time*6)%1
+          plot(e.end.x+Math.cos(i*3.8)*k*10,e.end.y+Math.sin(i*3.8)*k*10,e.end.z+k*7,k>.5?glow:core,1-k,3,4)
+        }
+        continue
+      }
+      if(e.kind==='danger'){
+        const u=e.life/e.maxLife,r=e.size
+        for(let i=0;i<120;i++){
+          const a=i*Math.PI/60,s=Math.sin(a),c=Math.cos(a)
+          if(i%10<8)plot(e.x+c*r,e.y+s*r,e.z+1,pack(255,82,43),.84,2,3)
+          if(i%30<12){
+            const b=a+(1-u)*3.19,d=r*(.17+.75*u)
+            plot(e.x+Math.cos(b)*d,e.y+Math.sin(b)*d,e.z+2,pack(255,217,90),1,2,3)
+          }
+          if(i%30===0)for(let j=0;j<10;j++)plot(e.x+c*j,e.y+s*j,e.z+1,pack(255,237,162),.82,2,4)
+        }
         continue
       }
       if(e.kind==='repair'){
         const age=1-e.life/e.maxLife,radius=e.size*(.18+age*.82)
         for(let i=0;i<96;i++){
           const angle=i*Math.PI/48,x=e.x+Math.cos(angle)*radius,y=e.y+Math.sin(angle)*radius
-          if(project(x,y,Math.max(e.z,groundAt(x,y)+3)))dot(prX,prY,prV,pack(104,235,169),age<.65?1:0)
+          const height=Math.max(e.z,groundAt(x,y)+3)
+          plot(x,y,height,pack(104,235,169),.9,2)
+          if(i%12===0&&project(x,y,height+age*16))for(let k=-2;k<=2;k++){
+            dot(prX+k,prY,prV,pack(172,255,189));dot(prX,prY+k,prV,pack(172,255,189))
+          }
         }
         continue
       }
       if (!project(e.x, e.y, e.z)) continue
       const x = prX, y = prY, d = prV, scale = prM
       if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue
-      if (e.kind === 'bullet' || e.kind === 'missile' || e.kind === 'drone') {
-        if(e.kind==='bullet'&&vC+vK>.15){drawBulletTracer(e,x,y,d,scale,dot);continue}
-        const color = e.enemy ? pack(255, 107, 62) : pack(255, 244, 173)
-        // Enemy rounds have a dark rim, large orange body, bright core and a visible tail.
-        // The damage radius is unchanged: larger art makes the existing hitbox legible.
-        const hostileRound=e.enemy&&e.kind==='bullet',roundSize=hostileRound?Math.max(2,Math.min(4,Math.round(2+scale*1.1))):0
-        if (project(e.px, e.py, e.pz)) {
-          const tx=prX,ty=prY,steps = Math.min(36, Math.max(1, Math.ceil(Math.hypot(x - tx, y - ty))))
-          for (let i = steps; i >=0; i--) dot(x + (tx - x) * i / steps, y + (ty - y) * i / steps, d, color,hostileRound?Math.max(1,roundSize-1):0)
-        } else dot(x, y, d, color)
-        if(hostileRound){dot(x,y,d,pack(73,30,29),roundSize+1);dot(x,y,d-.1,color,roundSize);dot(x-1,y-1,d-.2,pack(255,240,163),Math.max(1,roundSize-1))}
-        if(e.kind !== 'bullet') {
-          if(e.kind==='missile'){
-            const v=Math.hypot(e.vx,e.vy,e.vz)||1
-            for(let i=0;i<7;i++){
-              const t=7+i*1.6
-              if(project(e.x-e.vx/v*t,e.y-e.vy/v*t,e.z-e.vz/v*t))dot(prX,prY,prV,i<2?pack(255,214,116):i<4?pack(229,115,42):pack(125,143,150),i<4?1:0)
-            }
-          }
-          drawUnitProp(e)
+      if(e.kind==='bullet'){
+        if(combatFlight?.fieldSize){
+          const j=jets[0],dx=j.x-e.x,dy=j.y-e.y,dz=j.z-e.z
+          const tau=clamp((dx*e.vx+dy*e.vy+dz*e.vz)/Math.max(1,e.vx**2+e.vy**2+e.vz**2),0,.65)
+          const urgent=e.enemy&&Math.hypot(dx-e.vx*tau,dy-e.vy*tau,dz-e.vz*tau)<70
+          if(urgent){dot(x,y,d,pack(252,69,32),2);dot(x,y,d-.1,pack(255,245,177),1);continue}
+          if(combatEffects.length>45||e.baseShot){dot(x,y,d,e.enemy?pack(255,145,78):pack(110,212,223),e.enemy?1:0);continue}
         }
-      } else if(['danger','ghost','pulse','phase'].includes(e.kind)){
-        const u=1-e.life/e.maxLife,red=e.kind==='danger'
-        const radius=Math.min(W,Math.max(2,e.size*scale*(red?1-u*.6:u)))
+        drawBulletTracer(e,x,y,d,scale,dot)
+        if(scale>1.15)drawUnitProp(e)
+        if(e.maxLife-e.life<.052&&Number.isFinite(e.vx)){
+          const dt=Math.max(0,e.maxLife-e.life)
+          for(let i=-3;i<=3;i++)
+            plot(e.x-e.vx*dt+i,e.y-e.vy*dt,e.z-e.vz*dt+Math.sin(i*8)*1.4,i===0?pack(255,255,224):pack(255,187,50),1.55-Math.abs(i)*.48,3,2)
+        }
+      }else if(e.kind==='missile'||e.kind==='drone'){
+        const speed=Math.hypot(e.vx,e.vy,e.vz)||1
+        if(e.kind==='missile'){
+          for(const [a,b,c,l] of e.trail||[]){
+            const t=l-e.life
+            if(t>.63)continue
+            plot(a+t*t*9,b,c+t*4,t<.16?pack(250,234,196):t<.32?pack(196,204,202):pack(139,159,171),(.95+4*t)*(1-t),4)
+          }
+        }
+        for(let i=0;i<12;i++){
+          const u=((e.kind==='missile'?7:4)+i*.94)/speed
+          plot(e.x-e.vx*u,e.y-e.vy*u,e.z-e.vz*u,i<3?pack(255,255,210):i<7?pack(255,179,47):pack(230,81,28),1.65-i*.13,3)
+        }
+        drawUnitProp(e)
+      } else if(['ghost','pulse','phase'].includes(e.kind)){
+        const u=1-e.life/e.maxLife
+        const radius=Math.min(W,Math.max(2,e.size*scale*u))
         for(let i=0;i<90;i++){
           let a=i*Math.PI/45
-          dot(x+Math.sin(a)*radius,y+Math.cos(a)*radius*.52,d-4,red?pack(255,88,36):e.kind==='ghost'?pack(163,110,252):pack(69,246,236),1)
+          dot(x+Math.sin(a)*radius,y+Math.cos(a)*radius*.52,d-4,e.kind==='ghost'?pack(163,110,252):pack(69,246,236),1)
         }
-      } else if(e.kind === 'flare') {
-        const radius=Math.min(W,Math.max(1,e.size*scale*(1-e.life/e.maxLife)))
-        for(let i=0;i<72;i++){const a=i*Math.PI/36;dot(x+Math.cos(a)*radius,y+Math.sin(a)*radius*.65,d,pack(166,244,231),1)}
-      } else {
-        const age = 1 - e.life / e.maxLife
-        const radius = Math.max(1, Math.min(25, Math.round(e.size * scale * (0.4 + age))))
-        const color = age < 0.2 ? pack(255, 252, 213) : age < 0.5 ? pack(255, 177, 47) : pack(221, 75, 28)
-        dot(x, y, d, color, radius)
-        if (radius > 3) dot(x - radius * 0.2, y - radius * 0.2, d - 0.1, pack(255, 229, 134), Math.max(1, radius >> 1))
       }
     }
     for(const site of combatActors){
+      if(site.type==='harbor'){
+        for(const lane of [-52,52])for(const side of [-12,12])for(let n=0;n<16;n++){
+          const d=12*n-90,x=lane+side,c=Math.cos(site.yaw),sn=Math.sin(site.yaw)
+          plot(site.x+c*x+sn*d,site.y+sn*x-c*d,site.z+11,n===Math.floor(time*9)%16?pack(255,252,180):pack(79,245,241),1.6,4,2)
+        }
+        if(site.hp<site.maxHp*.6)for(let j=0;j<20;j++){
+          const d=(time*17+j*4)%76
+          plot(site.x+Math.sin(j*7)*8+d*.35,site.y+j%5,site.z+30+d,d<11?pack(255,140,53):pack(39,50,62),3+d*.09,4,2)
+        }
+      }
+      if(site.decor||site.type==='boss'||site.type==='hq'||site.model==='strip'){
+        const sc=site.unitScale??sizes[site.model]??1
+        if(project(site.x,site.y,site.z)&&prX>-160*sc*prM&&prX<W+160*sc*prM&&prY>-160*sc*prM&&prY<H+160*sc*prM)
+          fieldEffects(site,sc,site.effectTime??time,plot,groundAt)
+      }
+      if(site.type!=='boss'&&!site.dead&&!site.ground&&!site.marine&&!site.masked&&site.hp>0&&site.hp<site.maxHp*.38){
+        for(let i=0;i<11;i++){
+          const t=(time*1.25+i/11)%1,d=9+t*Math.min(59,site.speed||35)
+          plot(site.x-Math.sin(site.yaw)*d+t*4,site.y+Math.cos(site.yaw)*d,site.z+15*t*t,
+               t<.14?pack(253,139,39):t<.55?pack(57,56,64):pack(115,116,121),1.1+t*2.3,5)
+        }
+      }
       if(site.ruin)for(let j=0;j<22;j++){
         let t=(time*.45+j*.618)%1
         if(project(site.x+Math.sin(j*34)*4+t*12,site.y+Math.sin(12*j)*6,site.z+5+t*59)){
@@ -2176,10 +2409,19 @@ export function createScene(initial) {
     }
     for (const j of combatActors) {
       if (!project(j.x, j.y, j.z+(j.height??0)*.45)) continue
-      const width=j.marine?j.water[1]*1.5:j.ground?(j.hitRadius??18):18*jetSize()*(j.scale||1)
-      const x = prX | 0, y = prY | 0, depth = prV, radius = Math.max(6, Math.min(44, Math.round(width*prM)))
-      if(j.dead||j.masked||j.decor||(j.type==="facility"&&!j.focus&&j.hp===j.maxHp))continue
-      const col = j.focus?pack(72,255,212):j.hostile ? j.elite ? pack(255,201,89) : pack(255,111,79) : pack(103,232,227)
+      const width=j.type==='boss'?j.hitRadius*1.55:j.marine?hull(j)[1]*1.5:j.ground?(j.hitRadius??18):18*jetSize()*(j.scale||1)
+      const x = prX | 0, y = prY | 0, depth = prV, radius = Math.max(6, Math.min(j.type==='boss'?86:44, Math.round(width*prM)))
+      if(j.dead||j.masked||j.decor||(j.type==="facility"&&!j.focus&&!j.manualLock&&j.hp===j.maxHp))continue
+      if(j.manualLock){
+        const r=radius+6
+        for(let i=0;i<72;i++){
+          if(i%18>12)continue
+          const a=i*Math.PI/36+time*1.8
+          dot(x+r*Math.cos(a),y+r*Math.sin(a),0,pack(255,224,91))
+        }
+        for(const side of [-1,1])for(let n=0;n<6;n++)dot(x+side*(r+n),y,0,pack(255,245,165))
+      }
+      const col = j.manualLock?pack(255,238,90):j.focus?pack(72,255,212):j.hostile ? j.elite ? pack(255,201,89) : pack(255,111,79) : pack(103,232,227)
       if(j.focus||j.priority)for(let i=-5;i<=5;i++){
         dot(x+i,y-radius-9-Math.abs(i),depth-4,pack(255,240,151),1)
         dot(x+i,y-radius-9-Math.abs(i),depth-5,pack(240,95,22))
@@ -2194,8 +2436,21 @@ export function createScene(initial) {
     if(combatFlight&&(combatFlight.shield||combatFlight.armor||combatFlight.cloaked)){
       const j=jets[0]
       if(project(j.x,j.y,j.z)){
-        const x=prX,y=prY,d=prV,r=Math.min(42,Math.max(9,22*jetSize()*prM)),col=combatFlight.armor?pack(255,240,177):combatFlight.cloaked?pack(185,153,235):pack(103,218,238)
-        for(let i=0;i<40;i++){if(i%3===0)continue;const a=i*Math.PI/20;dot(x+Math.cos(a)*r,y+Math.sin(a)*r*.8,d-5,col)}
+        const x=prX,y=prY,d=prV,r=Math.min(86,Math.max(10,Math.max(24,tips[combatFlight.plane||0][0]+4)*jetSize()*prM))
+        for(const side of [-1,1]){
+          if(combatFlight.armor)for(const end of [-1,1])for(let i=0;i<=r*.38;i++)
+            dot(x+side*(r*.95-i*.45),y+end*(r*.34+i),d-8,pack(255,204,98),1)
+          if(combatFlight.cloaked)for(let k=0;k<3;k++)for(let i=0;i<r*.36;i++)
+            dot(x+side*(r*.67+i*.38+k*3),y+i+k*5+Math.sin(time*5)*3,d-8,pack(184,159,245))
+        }
+        if(combatFlight.shield)for(let k=0;k<12;k++){
+          const a=(k+time*.38)*Math.PI/6,b=a+.48
+          for(let i=0;i<=r*.5;i++){
+            const t=2*i/r
+            dot(x+r*((1-t)*Math.cos(a)+t*Math.cos(b)),y+r*.86*((1-t)*Math.sin(a)+t*Math.sin(b)),d-6,
+              i===0||k===Math.floor(time*6)%12?pack(210,255,255):pack(81,211,249),i===0?1:0)
+          }
+        }
       }
     }
   }
@@ -2241,7 +2496,7 @@ export function createScene(initial) {
       else if(m.a.type==='drone')dot(m.x-dx*13,m.y-dy*13,col,1)
     }
   }
-  function render() {
+  function render(landscapeOnly=false) {
     if (W === 0) return bytes
     updateView()
     frameH = H
@@ -2282,7 +2537,8 @@ export function createScene(initial) {
     }
     drawWorld()
     drawSky()
-    drawTrails()
+    if(landscapeOnly&&!rolled)return bytes
+    if(!combatFlight?.fieldSize)drawTrails()
     drawSmoke()
     // far jets first
     combatFaces=0
@@ -2323,20 +2579,50 @@ export function createScene(initial) {
   }
   return {
     prepareField,clearFields,setRegion,
+    get terrainStep(){return 1<<cellShift},
     setCombat(actors, effects) { combatActors = actors; combatEffects = effects },
-    setCombatFlight:applyFlight,
+    dash, setCombatFlight:applyFlight,
     setWeather(value) { weatherCover=value?.clouds||0 },
     setViewportScale(value) { viewportScale = clamp(value,.5,1) },
+    get combatUnits(){return combatActors},
     get combatIndicators() { return combatMarkers },
     get combatGeometry() { return {faces:combatFaces} },
+    screenPoint(a){
+      if(!project(a.x,a.y,a.z+(a.height||0)*.4))return null
+      const rc=Math.cos(vRoll),rs=Math.sin(vRoll),dx=prX-W/2,dy=prY-pivotY
+      const x=vRoll?W/2+rc*dx+rs*dy:prX,y=vRoll?pivotY-rs*dx+rc*dy:prY
+      if(!(x>=0&&x<W&&y>=0&&y<H))return null
+      return {x,y,radius:prM*(a.hitRadius||17)}
+    },
+    aimDistance(a,cursor){
+      if(!project(a.x,a.y,a.z+(a.height||0)*.4))return Infinity
+      return Math.hypot(cursor.x-prX,cursor.y-prY)
+    },
+    aimPoint(x,y){
+      const j=jets[0]
+      const bearing=vC+vK<.5&&project(j.x,j.y,j.z)&&Math.hypot(x-prX,y-prY)>5?Math.atan2(x-prX,prY-y)-vYaw:j.yaw
+      return {x,y,bearing}
+    },
+    get hullRows(){return fitted},
+    get modelScale(){return jetSize()},
+    crashAt(point){
+      const j=jets[0]
+      Object.assign(j,point,{vx:0,vy:0})
+      speedNow=dashLeft=burst=0
+    },
+    clearWreck(){
+      const j=jets[0]
+      j.z=altGoal=levelFlight()?cruise:Math.max(230,j.z+80)
+      j.trailLen=0
+    },
     get telemetry() {
       const j = jets[0]
       return { x: j.x, y: j.y, z: j.z, yaw: j.yaw, pitch: j.pitch, roll: j.roll,
-        speed: speedNow, energy, boost, turn: j.yawRate / Math.max(.1, p.agility), time }
+        levelFlight:levelFlight(),speed: speedNow, energy, boost, dashLeft,dashCD,headingCamera:vYaw,turn: j.yawRate / Math.max(.1, p.agility), time }
     },
     groundAt,
-    isLand(x,y) { return matMap[(((y|0)&NM)<<NSHIFT)|((x|0)&NM)]>=4 },
-    restart() { resetFlight(); syncWingmen() },
+    isLand(x,y) { return matMap[terrainIndex(x,y)]>=4 },
+    restart(start) { resetFlight(start); syncWingmen() },
     setParams,
     resize,
     pointerMove,

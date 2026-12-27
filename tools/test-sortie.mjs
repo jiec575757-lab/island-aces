@@ -91,11 +91,9 @@ for(const [difficulty,rule] of Object.entries(difficulties)){
     tick()
   }
   assert.equal(c.state.wave,3)
-  const t=c.targets.find(a=>a.type==='tanker')
-  c.damage(42);Object.assign(t,{x:p.x+10,y:0});tick()
-  assert.equal(c.state.hp,88);assert.equal(t.dead,true);assert.equal(c.state.boostSupply,undefined)
+  assert(!c.targets.some(a=>a.type==='tanker'))
   assert.ok(c.targets.every(a=>!a.hostile||traits[a.type]))
-  results.tanker=true
+  results.noTanker=true
 }
 {
   const {c,tick,park}=fixture('wing');park()

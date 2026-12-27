@@ -35,7 +35,7 @@ async function die(page){
         ads.push(ad);return ad
       }}
     })
-    await page.clock.install();await page.goto(base+'?inspect',{waitUntil:'networkidle'});await page.clock.runFor(900)
+    await page.clock.install();await page.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await page.clock.runFor(900)
     await page.locator('#combat-toggle').click()
     await page.evaluate(()=>flightLab.combat.awardXP(flightLab.combat.state.xpNext));await page.locator('.upgrade-card:not([data-upgrade=regen])').first().click()
     await die(page)
@@ -87,7 +87,7 @@ async function die(page){
     results.push({size:`${size.width}x${size.height}`,layout,passed:true});await page.close()
   }
   const plain=await browser.newPage()
-  plain.on('pageerror',e=>errors.push(e.message));await plain.clock.install();await plain.goto(base+'?inspect',{waitUntil:'networkidle'});await plain.clock.runFor(900)
+  plain.on('pageerror',e=>errors.push(e.message));await plain.clock.install();await plain.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await plain.clock.runFor(900)
   await plain.locator('#combat-toggle').click();await die(plain)
   assert.equal(await plain.locator('#ad-revive').isVisible(),false);assert.equal(await plain.locator('#restart').isEnabled(),true)
   await plain.locator('#restart').click();assert.equal(await plain.evaluate(()=>flightLab.combat.state.over),false)

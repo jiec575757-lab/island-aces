@@ -1,4 +1,6 @@
-import { decodeJet, JET_W, JET_L, JET_PALETTE } from './jet-model.js'
+import {auxiliary} from './auxiliary.js?v=3.8.2'
+import {refit} from './refit.js'
+import { decodeJet, JET_W, JET_L, JET_PALETTE } from './jet-model.js?v=3.8.2'
 
 // Solid voxel volumes, using the original fighter's stepped forms and palette.
 const G=[91,99,111],D=[45,52,62],L=[153,163,174],O=[235,91,31],C=[40,172,187],K=[24,30,39],Y=[229,184,92]
@@ -11,7 +13,7 @@ const volume=parts=>{
 const jetPalette=new Map(JET_PALETTE.map(([id,r,g,b,f])=>[id,{rgb:[r,g,b],family:f}]))
 const fighter=type=>volume(b=>{
   const accent=type==='fast'?Y:type==='tank'?[163,120,186]:type==='ally'?C:O
-  decodeJet().forEach((slice,z)=>{
+  decodeJet(true,true).forEach((slice,z)=>{
     for(let y=0;y<JET_L;y++)for(let x=0;x<JET_W;x++){
       const entry=jetPalette.get(slice[y*JET_W+x]);if(!entry)continue
       // Keep the donor fuselage. Alter only the outer wing panels on elites.
@@ -180,8 +182,8 @@ const helicopter=medical=>volume(b=>{
   if(medical){b(-4,3,5,9,3,1,trim);b(-1,0,5,3,9,1,trim)}
 })
 const extraModels={
-  tanker:transport('tanker'),cargo:transport('cargo'),command:transport('command'),
-  heli:helicopter(false),rescue:helicopter(true),
+  cargo:transport('cargo'),command:transport('command'),
+  heli:helicopter(false),
   stealth:volume(b=>{
     for(let x=-30;x<=30;x++){
       const y=Math.round(Math.abs(x)*.94)-20,l=29-Math.floor(Math.abs(x)*.77)+Math.round(4*Math.abs(Math.sin(x*.33)))
@@ -384,11 +386,7 @@ export const UNIT_MODELS={
     }
     for(const x of [-18,16])b(x,-10,6,3,24,2,[151,103,233])
   }),
-  support:volume(b=>{
-    b(-10,-10,0,21,21,2,D);b(-8,-8,2,17,17,3,G);b(-7,-7,5,15,15,1,L)
-    turret(b,0,-1,6);b(-7,5,6,15,3,2,C);b(-6,6,8,13,1,1,L)
-    for(const x of [-10,8])b(x,4,2,3,6,5,D)
-  }),
+
   warship:volume(b=>{
     for(let y=-43;y<=39;y++){
       const half=Math.min(13,Math.floor((y+47)*.48),Math.floor((44-y)*1.2))
@@ -487,17 +485,23 @@ function finishUnit(id,voxels){
           for(let y=-10;y<13;y+=4)paint(s*3,y,K)
           for(let x=12;x<=17;x++)paint(s*x,3,Y)
         }
+        if(id==='ally')b(s===1?7:-9,13,-1,2,4,2,D)
         if(id==='drone')b(7*s-1,9,1,2,2,1,Y)
       }
     }
   })
 }
 for(const id in UNIT_MODELS)if(id!=='hq')UNIT_MODELS[id]=finishUnit(id,UNIT_MODELS[id])
+for(const id in UNIT_MODELS)UNIT_MODELS[id]=refit(id,UNIT_MODELS[id])
+// Keep the original inserts for equipment cards. Combat uses its own finished models.
+export const CARD_PARTS={ally:UNIT_MODELS.ally,missile:UNIT_MODELS.missile,drone:UNIT_MODELS.drone}
+for(const key of ['ally','missile','drop','bullet'])UNIT_MODELS[key]=auxiliary(key,UNIT_MODELS[key])
 export const UNIT_STYLES={
+  bullet:{scale:.22},
   hq:{scale:1.9},
-  tanker:{airframe:true},cargo:{airframe:true},command:{airframe:true},heli:{airframe:true},rescue:{airframe:true},stealth:{airframe:true},sub:{scale:1},drop:{scale:.68},
+  cargo:{airframe:true},command:{airframe:true},heli:{airframe:true},stealth:{airframe:true},sub:{scale:1},drop:{scale:.68},
   awacs:{airframe:true},bomber:{airframe:true},ew:{airframe:true},
   fighter:{airframe:true},striker:{airframe:true},fast:{airframe:true},tank:{airframe:true},hunter:{airframe:true},ally:{airframe:true},
   missile:{scale:.48},drone:{scale:.68},base:{scale:1.35},base2:{scale:1.12},base3:{scale:1.15},base4:{scale:1.2},base5:{scale:1.18},jammer:{scale:1.22},
-  support:{scale:1.25},warship:{scale:1.1},gunboat:{scale:1.1},carrier:{scale:1},
+  warship:{scale:1.1},gunboat:{scale:1.1},carrier:{scale:1},
 }

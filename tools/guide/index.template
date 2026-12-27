@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>海岛飞行队 · 素材库</title>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>海岛飞行队 · 全图鉴</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#173649;background:#f3f6f5;font:15px/1.65 "Microsoft YaHei",sans-serif}header{background:#102f42;color:#f6fbff;border-bottom:4px solid #ff9c48}main,.wrap{width:min(1360px,94%);margin:auto}.wrap{padding:25px 0 22px}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:5px 0 10px;letter-spacing:.03em}h1 span{font-weight:400;color:#adced9}header small{color:#ffbf79;font: bold 13px Consolas,monospace;letter-spacing:.16em}header p{margin:0;color:#c6dce7;font-size:14px}.line,nav,.flex,.pager,.tags{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.line,.flex{justify-content:space-between}button,input,textarea{font:inherit;border:1px solid #cbdbde;border-radius:6px;background:white;color:inherit}button{cursor:pointer;padding:6px 13px}button:hover{border-color:#25888c;color:#007b80}button.on{background:#0b6371;border-color:#0b6371;color:white}header button{color:white;background:#20465c;border-color:#518194}header button:hover{background:#32647b;color:white}input{padding:7px 10px;width:260px;max-width:100%}#tools{padding:15px 0 12px;background:#f3f6f5;position:sticky;top:0;z-index:2;border-bottom:1px solid #d6e2e2}nav{gap:5px}nav button{padding:6px 10px;font-size:14px}#intro{margin:16px 0;color:#4b6775;font-size:14px}#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr));gap:18px;padding-bottom:56px;align-items:stretch}
 article{background:white;border:1px solid #d3e0e3;border-radius:11px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 2px 5px #102f4207}article .body{padding:15px 17px 16px;display:flex;flex:1;flex-direction:column;gap:10px}h2{font-size:19px;margin:0;line-height:1.4}b{color:#087581;font: bold 16px Consolas,monospace;margin-right:8px}.kind{font-size:13px;color:#5b727e}.pic{display:block;border:none;padding:0;border-radius:0;width:100%;background:#102f42;height:204px;position:relative;overflow:hidden}.pic img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.model{background:#16394b}.pic em{position:absolute;right:9px;bottom:8px;background:#0a2638b8;color:#daedf4;font:12px sans-serif;padding:4px 7px;border-radius:4px}.pic:hover em{color:white;background:#057383}
@@ -16,9 +16,16 @@ article{background:white;border:1px solid #d3e0e3;border-radius:11px;overflow:hi
 table{width:100%;border-collapse:collapse;text-align:center;font-size:13px}td,th{padding:4px;border-bottom:1px solid #dde7eb}td:first-child{text-align:left}th{color:#0b6371}
 #count{display:block}#caption{font-size:15px}#intro{line-height:1.7}
 @media(max-width:620px){#versions small{display:none}dialog img{max-height:58vh}#intro{font-size:13px}#views button{font-size:13px}}
+#list.catalog{grid-template-columns:repeat(auto-fill,minmax(min(242px,100%),1fr));gap:16px}
+#list.catalog button{display:grid;grid-template-columns:1fr auto;overflow:hidden;padding:0;background:white;border:none;box-shadow:0 2px 8px #01253710;color:#14374b;text-align:left;border-radius:12px}
+#list.catalog img{grid-column:1/-1;width:100%;height:154px;object-fit:contain;background:radial-gradient(#2b5164,#0e273a);image-rendering:pixelated}
+#list.catalog strong,#list.catalog span{padding:12px;font-size:16px}
+#list.catalog span{font-weight:400;color:#0f7e84;font-size:14px}
+#list.catalog button:hover{box-shadow:0 0 0 2px #109e9b}
+@media(max-width:590px){#list.catalog{grid-template-columns:1fr 1fr;gap:9px}#list.catalog img{height:112px}#list.catalog strong,#list.catalog span{font-size:12px;padding:7px 4px}}
 </style>
 <header><div class="wrap"><small>ISLAND ACES　 /　FIELD GUIDE</small>
-<div class="line"><h1>海岛飞行队 <span>· 素材库</span></h1><div class="pager" style="display:flex"><button id="notes">只看备注</button><button id="save">导出修改清单</button></div></div>
+<div class="line"><h1>海岛飞行队 <span>· 全图鉴</span></h1><div class="pager" style="display:flex"><button id="notes">只看备注</button><button id="save">导出修改清单</button></div></div>
 <div id="versions"><button id="archive">原版图鉴</button><button id="live">当前版 · v/*VERSION*/</button><small>可随时切换，分别记录修改意见</small></div><p id="count"></p></div></header>
 <main>
 <div id="tools"><div class="line"><nav></nav><input type="search" placeholder="搜索编号、名称、特效或模型" aria-label="搜索"></div></div>
@@ -32,7 +39,7 @@ let cards,pics,by,live,notesKey
 let soundContext,timer,playing
 const oldAudio=/*OLD*/,newAudio=/*NEW*/
 const $=s=>document.querySelector(s)
-let group=location.hash==='#upgrades'?'增益':'敌人',marked=false,notes={}
+let group=location.hash==='#upgrades'?'增益':'总览',marked=false,notes={}
 function switchVersion(current){
  stop();live=current;cards=datasets[+live];pics=pictures[+live];by=Object.fromEntries(cards.map(c=>[c.code,c]))
  notesKey=live?'aces-library-classic':'aces-library-archive'
@@ -42,7 +49,8 @@ function switchVersion(current){
  }
  const n=g=>cards.filter(c=>c.group===g).length
  const num=new Set(cards.filter(c=>c.pic.endsWith('-iso')).map(c=>c.pic)).size
- $('#count').textContent=cards.length+' 项素材　/　'+n('敌人')+' 种敌人　/　'+n('增益')+' 项增益　/　'+num+' 套战斗模型　/　'+(live?n('可驾驶战机')+' 架战机　/　'+n('武器进化')+' 组进化　/　'+n('首领')+' 位首领　/　'+cards.filter(c=>c.gear).length+' 件增益模型　/　':'')+n('声音')+' 项声音'
+ $('#count').textContent=cards.length+' 项内容　/　'+n('敌人')+' 种敌人　/　'+n('增益')+' 项增益　/　'+num+' 组三视图　/　'+(live?n('可驾驶战机')+' 架战机　/　'+n('武器进化')+' 组进化　/　'+n('首领')+' 位首领　/　'+cards.filter(c=>c.gear).length+' 件增益模型　/　':'')+n('声音')+' 项声音'
+ if(!cards.some(c=>c.group===group)&&group!=='全部')group='总览'
  marked=false;render()
 }
 function selectVersion(current){
@@ -60,8 +68,8 @@ const intros={
 '首领':'第 3 波或核心生命降至 90% 时出场。与指挥中心共享核心生命，可直接攻击指挥中心。点击 J 组编号可试听对应主题。',
 '总基地设施':'两条跑道独立出兵。机炮等常规武器对设施造成 3 倍伤害，对核心造成 2 倍伤害。战斗中按 G 选目标。',
 
-'敌人':'波次为计划首次出动时间。受场上数量上限和海域条件影响，出场可能推迟。速度、炮伤和经验是基础值，特殊武器另列。实际经验按敌人等级每级增加 12% 后四舍五入。随等级或时间增长，敌人移速、射速、弹速、弹量和探测距离都会提高，轻松、标准、挑战承受基础伤害的 50%、75%、100%。空中、基地、舰船的基础探测范围分别为 335、575、620 米。',
-'增益':'升级三选一，每级可以重置两次，允许重复叠加。点图可对照原版卡片与当前模型，切换斜视、俯视、侧视或选卡截图。首次选取即安装对应挂件，点「装机效果」查看机身变化。海燕初始有 100 生命、60 发弹药、620 米雷达和 450 米机炮射程，单侧索敌角 25°。',
+'敌人':'波次为计划首次出动时间。受场上数量上限和海域条件影响，出场可能推迟。速度、炮伤和经验是基础值，特殊武器另列。实际经验按敌人等级每级增加 12% 后四舍五入。随等级或时间增长，敌人移速、射速、弹速、弹量和探测距离都会提高，轻松、标准、挑战承受基础伤害的 50%、75%、100%。常规搜索范围 1120 米，突袭搜索范围 800 米。',
+'增益':'升级三选一，每级可以重置两次，战术改装限购一次。点图可对照原版卡片与当前模型，切换斜视、俯视、侧视或选卡截图。首次选取即安装对应挂件，点「装机效果」查看机身变化。海燕初始有 100 生命、60 发弹药、620 米雷达和 450 米机炮射程，单侧索敌角 25°。',
 '原始飞行':'自由飞行场景包含主机、伴飞、三视角、岛屿、天空、云层和飞行特效。空战敌人和升级系统在后续版本加入。',
 '武器与友军':'这些模型来自游戏的体素数据。其余模型列在敌人组中。自爆无人机也供玩家增益使用。',
 '声音':'可逐项试听，带 B 版采样的声音可以对比原版，并下载原始 WAV 文件。按单项试听，播放新声音会自动停止上一项。',
@@ -119,8 +127,25 @@ function jump(c){
 function render(){
  stop();count();const q=$('input').value.trim().toLowerCase(),nav=$('nav'),list=$('#list')
  nav.replaceChildren();list.replaceChildren()
- for(const g of [...new Set(cards.map(c=>c.group)),'全部']){
+ for(const g of ['总览',...new Set(cards.map(c=>c.group)),'全部']){
   btn(nav,g,()=>{marked=false;group=g;$('input').value='';render();scrollTo(0,0)},g===group&&!q&&!marked)
+ }
+ list.classList.toggle('catalog',group==='总览'&&!q&&!marked)
+ if(list.classList.contains('catalog')){
+   $('#intro').textContent='按分类浏览　·　点击分类查看三视图、数值、关联条目和声音'
+   const groups=[...new Set(['战役规则','可驾驶战机','基地防御','战略据点','战场支援','敌人','首领','增益','武器进化','主动技能','作战地图','声音',...cards.map(c=>c.group)])]
+   const samples={'战役规则':'T01','战略据点':'N17','基地防御':'N16','战场支援':'X02','敌人':'E01','首领':'B02','增益':'G07','声音':'F04','部队指令':'O01','机队研发':'R01'}
+   for(const g of groups){
+     const rows=cards.filter(c=>c.group===g)
+     if(!rows.length)continue
+     const pick=by[samples[g]]||rows.find(c=>c.pic)
+     const b=btn(list,'',()=>{group=g;render();scrollTo(0,0)})
+     const im=new Image();im.alt=g;im.src=pics[pick?.gear?pick.gear+'-iso':pick?.pic]||pics.battle
+     const label=document.createElement('strong');label.textContent=g
+     const n=document.createElement('span');n.textContent=rows.length+' 项　↗'
+     b.append(im,label,n)
+   }
+   return
  }
  const exact=by[q.toUpperCase()]
  const rows=cards.filter(c=>marked?!!notes[c.code]:exact?c===exact:q?[c.code,c.group,c.title,c.kind,c.part,c.art,c.rule,c.source].join(' ').toLowerCase().includes(q):group==='全部'||group===c.group)
@@ -140,7 +165,7 @@ function render(){
   if(c.gear)body.innerHTML+='<p><i>模型</i>'+c.part+'</p>'
   if(c.rule)body.innerHTML+='<p><i>设定</i>'+c.rule+'</p>'
   if(c.art)body.innerHTML+='<p><i>画面</i>'+c.art+'</p>'
-  if(c.ranks){
+  if(c.ranks&&Object.keys(c.ranks).length){
    const labels={fireRate:'射速 / 秒',ammoRegen:'补弹 / 秒',speed:'巡航倍率',agility:'转向系数',damage:'伤害倍率',shieldMax:'护盾上限',shieldRegen:'恢复 / 秒',critChance:'暴击率',critMultiplier:'暴击倍率',missileInterval:'导弹间隔 / 秒',missileDamage:'导弹伤害',flareInterval:'释放间隔 / 秒',droneInterval:'出动间隔 / 秒',droneDamage:'无人机伤害',wingCount:'僚机数',wingRevive:'重建 / 秒',laserInterval:'激光间隔 / 秒',laserDamage:'激光伤害',groundInterval:'召唤间隔 / 秒',groundDuration:'持续 / 秒',groundDamage:'单发伤害',regen:'回血 / 秒',armor:'减伤比例',killHeal:'击杀回血',cloakInterval:'隐形间隔 / 秒',cloakDuration:'持续 / 秒',secondaryInterval:'副炮间隔 / 秒',secondaryDamage:'副炮倍率',radarRange:'雷达 / 米',autoRange:'索敌 / 米',cannonRange:'射程 / 米',cannonCone:'单侧角度'}
    const val=(k,x)=>['armor','critChance'].includes(k)?Math.round(x*100)+'%':k==='cannonCone'?Math.round(x*180/Math.PI)+'°':+x.toFixed(4)
    body.innerHTML+='<table><tr><th>属性</th><th>1 级</th><th>2 级</th><th>5 级</th></tr>'+Object.entries(c.ranks).map(([k,v])=>'<tr><td>'+(labels[k]||k)+'</td>'+v.map(x=>'<td>'+val(k,x)+'</td>').join('')+'</tr>').join('')+'</table>'

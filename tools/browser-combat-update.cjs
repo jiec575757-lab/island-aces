@@ -6,7 +6,7 @@ let browser
   browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'})
   for(const size of [{width:1280,height:800},{width:844,height:390},{width:390,height:844},{width:740,height:320}]){
     const mobile=size.width!==1280,p=await browser.newPage({viewport:size,isMobile:mobile,hasTouch:mobile})
-    p.on('pageerror',e=>errors.push(e.stack));if(mobile)await p.addInitScript(()=>{DeviceOrientationEvent.requestPermission=async()=> 'granted'});await p.clock.install();await p.goto(base+'?inspect',{waitUntil:'networkidle'});await p.clock.runFor(1200)
+    p.on('pageerror',e=>errors.push(e.stack));if(mobile)await p.addInitScript(()=>{DeviceOrientationEvent.requestPermission=async()=> 'granted'});await p.clock.install();await p.goto(base+'?inspect&flight',{waitUntil:'networkidle'});await p.clock.runFor(1200)
     await p.locator('#combat-toggle').click();assert.equal(await p.evaluate(()=>flightLab.params.view),'chase');assert.equal(await p.locator('#view-label').textContent(),'追尾')
     await p.evaluate(()=>{const f=flightLab;f.params.followPointer=false;f.scene.setParams(f.params);const p=f.scene.telemetry;f.combat.targets.forEach(a=>Object.assign(a,{x:p.x+650,y:p.y,z:p.z,hp:1e6,maxHp:1e6,shot:999,sam:999,speed:0}))})
     await p.clock.runFor(2200);assert.equal(await p.evaluate(()=>flightLab.scene.view),'chase')

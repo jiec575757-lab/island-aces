@@ -17,7 +17,7 @@ function run(plane=0,zone=0,kit=null){
   }
  }
  function grant(id){
-   rng=(UPGRADES.findIndex(a=>a.id===id)+.1)/UPGRADES.length
+   rng=(UPGRADES.findIndex(a=>a.id===id)+.1)/(UPGRADES.filter(u=>!u.single&&(c.state.level>2||u.id!=='amp')).length)
    c.awardXP(c.state.xpNext-c.state.xp)
    assert(c.chooseUpgrade(id),id)
  }
@@ -52,10 +52,10 @@ for(const region of regions){
  if(i===6){tick(60);assert(boss()[0].masked);tick(80);assert(!boss()[0].masked)}
  if(i===5)assert(c.effects.some(e=>e.kind==='laser-warn'))
  core.hp=700;tick();assert.equal(c.state.phase,2)
- if(i===7)assert(boss()[0].marine)
+ if(i===7){assert(boss()[0].marine);assert.equal(boss()[0].model,'stormSea')}
  if(i===2){shoot('boss1',20);assert.equal(c.state.linkShield,25);assert.equal(core.hp,700)}
  core.hp=310;tick();assert.equal(c.state.phase,3)
- if(i===7)assert.equal(boss()[0].mode,'sky')
+ if(i===7){assert.equal(boss()[0].mode,'sky');assert.equal(boss()[0].model,'stormSky')}
  shoot('boss0',600);assert(c.state.won)
 }
 for(const site of facilities){
@@ -88,11 +88,11 @@ for(const e of evolutions){
  case 'vulcan':c.setFiring(true);tick(2);assert(c.effects.some(a=>a.hot));break
  case 'phase':assert(c.state.phaseShield>2);break
  case 'nest':assert.equal(f.units.filter(a=>a.decor&&a.model==='drone').length,4);break
- case 'mend':assert(c.state.stats.regen>3);break
+ case 'mend':assert(Math.abs(c.state.stats.regen-.67)<.001);break
  case 'orbital':tick(22);assert(c.effects.some(e=>e.orbital));break
  case 'ghost':tick(22);assert(c.state.cloak>0&&f.flight.speed>1.6);break
  case 'emp':tick(22);assert(c.installations[0].stun>3);break
  case 'hive':tick(21);assert.equal(new Set(c.effects.filter(e=>e.kind==='missile').map(e=>e.target)).size,5);break
  }
 }
-console.log('Campaign OK · 8 airframes, 8 bosses × 3 phases, 10 objectives, 9 equipment combinations')
+console.log('Campaign OK · 8 airframes, 8 bosses × 3 phases, 10 objectives, 6 equipment combinations')

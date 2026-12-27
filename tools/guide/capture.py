@@ -9,6 +9,7 @@ OUT=ROOT/'artifacts/guide/samples'
 OUT.mkdir(exist_ok=True,parents=True)
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
+http.server.ThreadingHTTPServer.request_queue_size=128
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(ROOT)))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_port}/'
@@ -20,8 +21,9 @@ with sync_playwright() as pw:
     b=pw.chromium.launch(channel='chrome',headless=True)
     p=b.new_page(viewport={'width':1100,'height':680})
     errors=[]
-    p.on('pageerror',lambda e:errors.append(str(e)))
-    p.set_default_timeout(18000)
+    p.on('pageerror',lambda e:(print(e,flush=True),errors.append(str(e))))
+    p.on('requestfailed',lambda r:print(r.url[:120],r.failure,flush=True))
+    p.set_default_timeout(42000)
     p.goto(url+'models.html',wait_until='networkidle')
     for view in ('iso','top','side'):
         p.locator('[data-unit-view='+view+']').click()
@@ -34,17 +36,17 @@ with sync_playwright() as pw:
     # Bind existing game objects only within the test page.
     js=(P/'src/app.js').read_text(encoding='utf8')
     p.route('**/src/app.js*',lambda r:r.fulfill(content_type='text/javascript',body=js+'\nwindow.gallery={scene,params,combat,weather,setCombat,drawRadar,updateCombatHud,setPaused,renderUpgrade,setViewLabel};'))
-    p.goto(url+'index.html',wait_until='networkidle')
+    p.goto(url+'index.html?flight',wait_until='networkidle')
     p.evaluate('document.fonts.ready')
     p.wait_for_function("window.gallery && document.getElementById('world').width>0")
-    meta=p.evaluate("""async()=>{const {headquarters,difficulties,fleet}=await import("./src/siege.js"); const {ENEMIES,ENEMY_LIMITS,SPAWN_UNLOCKS}=await import('./src/combat.js')
+    meta=p.evaluate("""async()=>{const {headquarters,difficulties,fleet,offensive,mobilization}=await import("./src/siege.js"); const {ENEMIES,ENEMY_LIMITS,SPAWN_UNLOCKS}=await import('./src/combat.js')
       const {UPGRADES,deriveStats,PLAYER_MAX_HP}=await import('./src/upgrades.js')
       const {UNIT_MODELS}=await import('./src/unit-models.js')
       const {UPGRADE_PARTS,upgradeVoxels}=await import('./src/upgrade-models.js')
       const gearInfo=Object.fromEntries(UPGRADES.map(({id})=>[id,{name:UPGRADE_PARTS[id],count:upgradeVoxels(id).length}]))
       const modelCounts=Object.fromEntries(Object.entries(UNIT_MODELS).map(([k,v])=>[k,v.length]))
       const ranks=Object.fromEntries(UPGRADES.map(({id})=>[id,[0,1,2,5].map(n=>deriveStats({[id]:n}))]))
-      return {difficulties,fleet,ENEMIES:{...ENEMIES,hq:{...headquarters,hp:difficulties.easy.hp}},ENEMY_LIMITS,SPAWN_UNLOCKS,UPGRADES,modelCounts,ranks,PLAYER_MAX_HP,gearInfo}}""")
+      return {difficulties:Object.fromEntries(Object.entries(difficulties).map(([k,v])=>[k,{...v,...mobilization[k]}])),fleet,offensive,ENEMIES:{...ENEMIES,hq:{...headquarters,hp:difficulties.easy.hp}},ENEMY_LIMITS,SPAWN_UNLOCKS,UPGRADES,modelCounts,ranks,PLAYER_MAX_HP,gearInfo}}""")
     assert set(gear)==set(meta['gearInfo'])
 
     def shot(key): p.screenshot(path=str(OUT/(key+'.png')),animations='disabled')
@@ -53,6 +55,13 @@ with sync_playwright() as pw:
     p.evaluate("gallery.setCombat(true)")
     p.wait_for_function("gallery.scene.telemetry.time>2.1")
     shot('battle')
+    p.locator('#open-map').click()
+    shot('map30')
+    p.locator('#nav-store').click()
+    shot('shop30')
+    p.locator('#tab-aid').click()
+    shot('aid36')
+    p.locator('#post-close').click()
     p.evaluate("gallery.setPaused(true)")
     shot('pause')
     p.evaluate("gallery.setPaused(false);document.getElementById('settings-toggle').click()")
@@ -67,7 +76,7 @@ with sync_playwright() as pw:
             model=p.locator('.upgrade-card').nth(idx).locator('canvas')
             assert model.get_attribute('data-part')==u['id'] and int(model.get_attribute('data-faces'))>0
             p.locator('.upgrade-card').nth(idx).screenshot(path=str(OUT/('card-'+u['id']+'.png')),animations='disabled')
-    p.evaluate("""()=>{gallery.renderUpgrade();document.querySelector('.upgrade-card').click()
+    p.evaluate("""()=>{gallery.renderUpgrade();document.querySelector('.upgrade-card:enabled,#upgrade-skip').click()
        for(let i=0;i<48;i++)gallery.combat.step(.05)
        gallery.updateCombatHud();document.querySelector('#passive-panel').open=true}""")
     shot('passives')
@@ -90,7 +99,7 @@ with sync_playwright() as pw:
     shot('warningHUD')
     p.evaluate('gallery.combat.stop()')
     p.evaluate((D/'scenes.js').read_text(encoding='utf8'))
-    for key in 'chase top cockpit sunset night wingmen cloudy rain storm fog bullet missile laser enemyLaser warning flare blast shield armor cloaked repair jam markers damageJet equipped'.split():
+    for key in 'chase top cockpit sunset night wingmen cloudy rain storm fog bullet missile laser enemyLaser warning flare blast shield armor cloaked repair jam markers damageJet equipped water soil wake deflect smokeTrail bombMark runwayLights turbines caldera arcRing'.split():
         put(key,p.evaluate('key=>window.sampleScene(key)',key))
     for key in ['stockJet']+['mounted-'+k for k in gear]:
         put(key,p.evaluate('key=>window.sampleScene(key)',key))
@@ -101,11 +110,17 @@ with sync_playwright() as pw:
             card['pic']+='-iso'
         if 'png' in card:put(card['pic'],card.pop('png'))
     (OUT.parent/'stats.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf8')
+    p.goto(url+'index.html',wait_until='networkidle')
+    p.evaluate("document.querySelector('#boot')?.remove()")
+    shot('home29')
+    p.locator('#home-research').click()
+    shot('lab29')
     p.close()
     p=b.new_page(viewport={'width':844,'height':390},has_touch=True,is_mobile=True)
-    p.goto(url+'index.html',wait_until='networkidle')
+    p.goto(url+'index.html?flight',wait_until='networkidle')
     p.evaluate("document.querySelector('#boot')?.remove();document.querySelector('#combat-toggle').click()")
-    p.on('pageerror',lambda e:errors.append(str(e)))
+    p.on('pageerror',lambda e:(print(e,flush=True),errors.append(str(e))))
+    p.on('requestfailed',lambda r:print(r.url[:120],r.failure,flush=True))
     p.wait_for_timeout(1900)
     shot('phone')
     print('Captured',len(list(OUT.glob('*.png'))),'images',errors)

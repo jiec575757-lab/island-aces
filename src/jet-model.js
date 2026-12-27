@@ -1,3 +1,4 @@
+import {petrel} from './player-fleet.js?v=3.8.2'
 // Sprite stack of the fighter jet: 13 horizontal slices of 34×46 px, cut from the
 // four-view pixel art (top / side / front / back). Slice 0 is the belly, slice 12 the fin tips.
 // Each voxel is a palette index; 0 is empty. Data is run-length encoded (count, index) → base64.
@@ -99,7 +100,7 @@ const DATA = [
 
 /** Decodes to JET_H slices, each a Uint8Array(JET_W * JET_L) of palette indices (row = nose → tail). */
 import {refineJet} from './airframes.js'
-export function decodeJet(refined=true) {
+export function decodeJet(refined=true,legacy=false) {
   const bin = atob(DATA)
   const flat = new Uint8Array(JET_W * JET_L * JET_H)
   let o = 0
@@ -111,5 +112,6 @@ export function decodeJet(refined=true) {
   }
   const slices = []
   for (let y = 0; y < JET_H; y++) slices.push(flat.subarray(y * JET_W * JET_L, (y + 1) * JET_W * JET_L))
-  return refined?refineJet(slices):slices
+  if(!refined)return slices
+  return legacy?refineJet(slices):petrel(refineJet(slices))
 }
