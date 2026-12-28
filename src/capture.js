@@ -10,7 +10,7 @@ export function controlLabel(q){
 }
 export function territory(s,actors,extra,emit,change){
  s.enemyHeld={}
- let next=60
+ s.dispatchAt=60
  // Dispatch existing regional fighters. Never conjure capture progress remotely.
  function dispatch(enemies){
    const assigned=new Set()
@@ -18,8 +18,8 @@ export function territory(s,actors,extra,emit,change){
      if(a.mission.owner===-1||a.missionUntil<=s.elapsed||a.retreat||a.raid)a.mission=null
      else assigned.add(a.mission)
    }
-   if(s.elapsed<next||assigned.size>=2)return
-   next=s.elapsed+30
+   if(s.elapsed<s.dispatchAt||assigned.size>=2)return
+   s.dispatchAt=s.elapsed+30
    let best=Infinity,unit,objective
    for(const a of enemies){
      if(!a.regional||a.raid||a.retreat||a.mission||a.type!=='fighter')continue

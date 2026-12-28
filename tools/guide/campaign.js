@@ -1,6 +1,6 @@
 async()=>{
  const {planes,regions,evolutions,facilities,scores}=await import('./src/campaign.js')
- const {drawStudy}=await import('./src/upgrade-preview.js')
+ const {drawBuilding,drawStudy}=await import('./src/upgrade-preview.js')
  const {UPGRADES,upgradeById}=await import('./src/upgrades.js')
  const {createScene,DEFAULT_PARAMS}=await import('./src/scene.js')
  const {createCombat}=await import('./src/combat.js')
@@ -15,7 +15,7 @@ async()=>{
    items.push({code,group,title,kind,rule,art,pic:'ref'+code,source:'campaign.js / '+code,links,views})
  }
  const num=(prefix,i)=>prefix+String(i+1).padStart(2,'0')
- for(const a of planes)card(num('P',a.id),'可驾驶战机',a.code+' '+a.name,a.role,a.hp+' HP · '+Math.round(a.speed*100)+'% 航速 · '+a.perk,'解锁条件　'+a.unlock,a.id)
+ for(const a of planes)card(num('P',a.id),'可驾驶战机',a.code+' '+a.name,a.role,a.hp+' HP · '+Math.round(a.speed*100)+'% 航速 · '+a.perk,a.id?'每完成一局解锁一架战机。熟练度 5 / 10 / 15 / 20 / 30 级分别解锁涂装、备选技能、追击弹、精英机体和金翼。':'初始战机',a.id)
  const {skills}=await import('./src/specials.js')
  for(const a of skills){
    card(num('K',a.id),'主动技能',a.name,planes[a.id].name+' · '+a.cd+' 秒冷却',a.detail,a.part+' · 局内 3 级解锁，按 Q 或轻触释放。',a.model,null,num('P',a.id))
@@ -70,23 +70,38 @@ async()=>{
    }
  }
  services.forEach((g,i)=>{
-   card(num('X',i),'战场支援',g.name,g.cost+' 金币 · '+g.cd+' 秒冷却',g.info,'战役满 8 分钟后按 B 购买。单次消费，不占供电。',g.model,null,'L03 L04')
+   card(num('X',i),'战场支援',g.name,g.cost+' 金币 · '+g.cd+' 秒冷却',g.info,'开局即可按 B 购买。单次消费，不占供电。',g.model,null,'L03 L04')
    items.at(-1).source='front.js / '+g.id
  })
  labs.forEach((l,i)=>items.push({code:num('R',i),group:'机队研发',title:l.name,kind:'局外 · 三级',rule:l.info+' 各级效果 '+[0,1,2,3].map(n=>+(l.base+n*l.step).toFixed(2)+l.unit).join(' → ')+'。',art:'逐级费用 '+costs.join(' / ')+' 研发点，合计最多投入 '+limit+' 级。',source:'career.js / '+l.key,pic:'lab29',links:'L02'}))
  const notes=['回到基地周围拦截。','在本机附近护航。','先在地图选定巡逻中心。','先点击可见敌人附近，再指定集火。','需要先侦察到敌方总基地。','撤回基地，在安全区域整备。']
  Object.entries(orders).forEach(([id,name],i)=>items.push({code:num('O',i),group:'部队指令',title:name,kind:'M · 战区地图',rule:notes[i],art:'可选空军、舰队或全军。舰队远征需海军指挥部。',pic:'map30',source:'theater.js / '+id,links:'L03 N09'}))
+ const {chassis}=await import('./src/foundry.js')
+ const {doctrines,industry}=await import('./src/war.js')
+ let seq=0
+ for(const [model,labels] of Object.entries(chassis))for(let n=1;n<=3;n++){
+   const code=num('JX',seq++),pic='tier'+code
+   drawBuilding(canvas,model,n)
+   items.push({code,pic,png:canvas.toDataURL(),title:labels[n-1],group:'建筑升级',kind:'基地布局 · '+n+' 级',rule:labels.join(' → '),art:'B 打开基地布局，点击模型后可升级、维修、旋转或拆除。',source:'foundry.js',links:'T12'})
+ }
+ doctrines.forEach(([name,style,model],i)=>card(num('CO',i),'敌军指挥官',name,style,'每次新开战局随机抽取一位。图示为该指挥官的主力单位。',['高频出动疾风精英','派遣驱逐舰，舰队节奏加快 40%','突击队使用导弹齐射','电子战机和隐形战机交替出动','轰炸机优先袭击资源中心、发电站和船厂','低成本自爆无人机群'][i],model))
+ Object.entries(industry).forEach(([model,[name,result]],i)=>card(num('WI',i),'敌军工业',name,'不可再生',result,'侦察敌营后按 G 选择。摧毁后本局永久生效。',model==='base'?'base3':model))
  const flow=[
    ['海空突袭','开局 5 支地区巡逻队，另有 1 架轰炸机和 6 架护航战机突袭。18 秒开始尝试派舰，首阶段间隔 24 秒，前 5 分钟同时最多 3 艘突袭舰。','battle','E01 Y02'],
    ['战役阶段',stages.map((x,i)=>[0,2,5,8,12][i]+' 分钟 · '+x).join(' → ')+'。守住蓝方基地，摧毁敌方指挥中心获胜。','map30','H01 Y01'],
    ['金币与建设回报','初始 150，每 10 秒 +10。普通敌机 15、精英 24、设施 32、舰艇或分基地 45。守军击杀半额，半枚余数累计。建设并击退 5 个来袭单位奖励 60。按 B 展开投资与战果。','shop30','L04 N10 S27'],
    ['碰撞与冲刺','飞机互撞扣我方最大生命 30%，敌机解体，没有击杀奖励。撞舰艇、建筑或首领立即坠毁。E 冲刺仍可能撞毁。','baseHUD','U02 S26'],
    ['增益与进化','普通、稀有、史诗和传说的基础抽取权重为 50%、30%、15%、5%。重复购买每级加收基础价格的 32%，战术改装限购一次。','choice','G01 Q01'],
-   ['战场支援采购','第 8 分钟起可呼叫炮火、援军或紧急维修。先按 M 标记落点，再按 B 选择定点炮火。','aid36','X01 X02 X03'],
+   ['战场支援采购','开局即可呼叫炮火、援军或紧急维修。先按 M 标记落点，再按 B 选择定点炮火。','aid36','X01 X02 X03'],
    ['导弹与武器','左键点射，或按住瞄准后松开发射。每 0.4 秒增加一个锁定目标，最多三个。弹仓四枚，每 4 秒补充一枚。机炮自动射击，过热时停火。','battle','G01 G07 S12'],
    ['中立据点争夺','进入 260 米圈内推进占领。玩家需 3 秒，部队需 5 秒。双方同时在场时暂停，夺回据点先清除原控制进度。用 M 地图派遣部队。','map30','T02 T03'],
    ['俯视定高飞行','战机持续前飞，用 A / D、左右方向键、鼠标或摇杆转向。起飞后的双方飞机均在 110 米巡航，俯视时无法升降。机炮恢复前向自动索敌。空格切换追尾或驾驶舱后，可正常升降。','baseHUD','T04 T07'],
    ['视野内的名称','友军进入镜头时显示青色名称 3 秒，中立据点显示金色名称 4 秒。离开镜头至少 1 秒后重新进入会再次提示。占领与争夺期间保留据点名称和进度。敌军仍保留首次发现提示。','baseHUD','T08 T09 Y01']
+   ,['敌军资源','作战单位消耗燃料和装备，库存各以 150 为上限。占领油台可降低敌舰出动频率，夺取工厂削减敌装备供给，通信中心影响编队协同。','map30','WI01 WI02 WI03'],
+   ['基地布局','点击左侧建筑并在虚线圈内放置，拖动已有建筑，R 旋转。黄色协同圈内，雷达或火控塔支援武器的火力或拦截效率提升 20%。存阵型只保存位置。','plan40','JX01 JX03'],
+   ['世界战役','每完成一局解锁一架战机，获胜再开一个战区。存档退出不发放奖励。自由选图可以试驾全部机型。','campaign40','P01 P02'],
+   ['局中保存','战局每 10 秒自动保存。暂停返回主页时再保存一次，选择继续战局恢复。新出击会覆盖本机的单个存档。','pause','T13'],
+   ['反攻窗口','击退 5 个来袭目标并建设一次，获得 60 金币。敌方接下来 30 秒侦测距离缩短 28%，增援延后。','battle','T03 T11']
  ]
  flow.forEach(([title,rule,pic,links],i)=>items.push({code:num('T',i),group:'战役规则',title,kind:'双基地攻防',rule,art:'',pic,links,source:'combat.js · front.js'}))
  const link=k=>num('G',upgradeById[k].number-1)

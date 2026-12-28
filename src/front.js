@@ -1,4 +1,5 @@
 import {territory} from './capture.js'
+import {wreck} from './war.js'
 import {afloat,hull} from './ocean.js'
 import {assets,stages,stageAt,sites,reveal,coordinate,sail} from './theater.js'
 import {runway,taxi} from './siege.js'
@@ -57,9 +58,10 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
  let serial=0,warning=-10,alert=0
  const hp=s.difficultyId==='easy'?500:s.difficultyId==='normal'?430:400
  Object.assign(home,{type:'harbor',model:'harbor',ground:true,hp,maxHp:hp,height:46,hitRadius:116,hostile:false,shot:0})
+ scene.moorings=[]
  scene.prepareField?.(home)
  home.z=scene.groundAt(home.x,home.y)+1
- for(let d=182;d<=480&&lots.length<2;d+=28)for(let i=0;i<64&&lots.length<2;i++){
+ for(let d=388;d<=690&&lots.length<2;d+=28)for(let i=0;i<64&&lots.length<2;i++){
    const a=home.yaw+2.399*i,p=at(home,a,d)
    if(Math.min(p.x,p.y,size-p.x,size-p.y)<65||lots.some(q=>dist(q,p)<116))continue
    for(const yaw of [a+Math.PI/2,a,a+.7]){
@@ -68,6 +70,9 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
  }
  Object.assign(s,{guardIncome:0,guardCarry:0,powerUsed:0,powerMax:100,wings:{medic:[],lancer:[],hammer:[]},infrastructure:{...Object.fromEntries(assets.map(g=>[g.id,0])),grid:0,depot:0,bulwark:0,control:0},buildCount:0,repelled:0,counter:false,repairRadius:0,inHarbor:false,navalThreat:0,nextIncome:10,coins:150,earnedCoins:0,found:false,home,fieldSize:size,hangars:0,production:24,patrolCount:0,baseAlert:0,explored:seen,berths:lots.length,route:null,raidCount:0})
  Object.assign(s,{orders:{air:{id:'hold'},navy:{id:'hold'}},posts:sites(scene,home,enemy),sensors:[],phaseIndex:0,stage:stages[0],held:{},income:10,radarBonus:0,station:null,shieldTime:0})
+ scene.moorings=s.posts.filter(q=>!q.ground).map(q=>({x:q.x,y:q.y,r:50}))
+ for(let i=lots.length-1;i>=0;i--)if(!afloat(scene,lots[i].x,lots[i].y,lots[i].yaw,[48,13]))lots.splice(i,1)
+ s.berths=lots.length
  // Keep historical costs after demolition. Sortie income belongs to the firing unit's producer.
  const accounts=s.accounts={},readyAt={},salvos=[]
  function record(id){
@@ -80,7 +85,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
  function supportMenu(){
    return services.map(g=>{
      const wait=Math.ceil(Math.max(0,(readyAt[g.id]||0)-s.elapsed))
-     const block=s.elapsed<480?'08:00 解锁':wait?wait+' 秒冷却':
+     const block=wait?wait+' 秒冷却':
        g.id==='barrage'&&!s.route?'请先用 M 标点':
        g.id==='relief'&&extra.filter(a=>a.factory==='relief'&&!a.dead).length>3?'援军在役上限':
        g.id==='rescue'&&s.hp>=s.maxHp&&home.hp>=home.maxHp&&!extra.some(a=>a.ground&&!a.dead&&a.hp<a.maxHp)?'无损伤':''
@@ -159,7 +164,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    }
    if(!n){a.dead=true;return}
    const max=130+(n-1)*45
-   a.hp=Math.min(max,a.hp+Math.max(0,max-a.maxHp));a.maxHp=max;a.unitScale=.96+.12*n
+   a.hp=Math.min(max,a.hp+Math.max(0,max-a.maxHp));a.maxHp=max;a.unitScale=.94+.05*n
  }
  const count=id=>extra.filter(a=>a.type===id&&!a.factory&&!a.dead).length
  const level=g=>g.id==='patrol'?s.hangars:s.infrastructure[g.id]??s.wings[g.id]?.length??count(g.id)
@@ -170,28 +175,80 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
      const available=limit-(g.pool?occupied(g.pool).length:n)
      const block=!s.infrastructure.research&&['aegis','hammer','subBay','dock'].includes(g.id)?'需研究所':n>=limit?(limit?'已满编':'无泊位'):!available?(g.pool==='pad'?'炮位已满':'泊位已满'):
        g.power&&s.powerUsed+g.power>s.powerMax?'缺电 '+(s.powerUsed+g.power-s.powerMax):''
-     const refund=n&&g.id!=='grid'?Math.floor(price(g,n-1)/2):0
+     const refund=n?Math.floor(price(g,n-1)/2):0
      return {...g,level:n,cost:price(g,n),limit,available,block,refund}
    })
+ }
+ const buildings=()=>extra.filter(a=>a.ground&&!a.dead&&!a.decor)
+ const linked=a=>['flak','samBlue','shore','prism'].includes(a.type)&&extra.some(v=>!v.dead&&['control','sensorBlue'].includes(v.type)&&dist(v,a)<=125)
+ const bonus=a=> (1+.32*((a.tier||1)-1))*(linked(a)?1.2:1)
+ function valid(a,q,skip=[]){
+   if(!q||!Number.isFinite(q.x+q.y)||dist(q,home)>282)return false
+   if(Math.abs(q.x-home.x)<126&&Math.abs(q.y-home.y)<146||Math.abs(q.x-home.x)<146&&Math.abs(q.y-home.y)<126)return false
+   return !buildings().some(v=>v!==a&&!skip.includes(v)&&dist(v,q)<72)
+ }
+ function move(a,q){
+   if(!buildings().includes(a)||!valid(a,q))return false
+   Object.assign(a,{x:q.x,y:q.y,z:scene.groundAt(q.x,q.y)+1})
+   if(Number.isFinite(q.yaw))a.yaw=q.yaw
+   return true
+ }
+ function autoPlace(a){
+   if(valid(a,a))return a
+   for(const r of [254,177,280])for(let i=0;i<72;i++){
+     const p=at(home,i*2.399,r)
+     if(valid(a,p))return p
+   }
+ }
+ function manage(action,a,q){
+   if(!s.active||s.over||s.selecting)return false
+   if(action==='place'){
+     const item=stock().find(g=>g.id===a)
+     if(!item||item.level&&!item.pool||!valid(null,q)||item.pool==='dock'||a==='medic'||!buy(a))return false
+     return move(buildings().findLast(v=>(v.bay||v.type)===a),q)
+   }
+   if(action==='layout'){
+     if(!Array.isArray(q)||q.length!==buildings().length||q.some(([v,p],i)=>!buildings().includes(v)||!valid(v,p,buildings())||q.slice(i+1).some(([,o])=>dist(p,o)<72)))return false
+     for(const [v,p] of q)Object.assign(v,{x:p.x,y:p.y,z:scene.groundAt(p.x,p.y)+1,yaw:p.yaw||0})
+     return true
+   }
+   if(!buildings().includes(a))return false
+   const id=a.bay||a.type
+   if(action==='move')return move(a,q)
+   if(action==='sell'){
+     for(let i=0;i<5&&!a.dead;i++)if(!retire(id,a))return false
+     return a.dead
+   }
+   const upgrade=action==='upgrade'
+   if(upgrade&&!byId[id].pool)return buy(id)
+   if(upgrade&&a.tier>=3||!upgrade&&action!=='repair')return false
+   const cost=upgrade?Math.ceil(byId[id].cost*(.45+.25*a.tier)):Math.ceil((a.maxHp-a.hp)*.45)
+   if(cost<=0||s.coins<cost)return false
+   s.coins-=cost;record(id).spent+=cost
+   if(s.report)s.report.spent+=cost
+   if(upgrade){a.investment=(a.investment||0)+cost;a.tier++;a.maxHp+=35;a.hp+=35;a.built=s.elapsed}
+   else restore(id,a,a.maxHp)
+   return true
  }
  function buy(id){
    const item=stock().find(g=>g.id===id)
    if(!s.active||s.over||s.selecting||!item||s.coins<item.cost||item.block)return false
+   if((item.pool==='pad'||!item.pool&&!item.level&&id!=='medic')&&!autoPlace({}))return false
    record(id).spent+=item.cost;s.buildCount++
    if(id in s.infrastructure){
      const level=++s.infrastructure[id]
      const index=structures.indexOf(id)
      const pos=at(home,home.yaw+Math.PI+index*2*Math.PI/structures.length,222)
-     if(id==='depot')Object.assign(pos,at(home,home.yaw+Math.PI,167))
+     if(id==='depot')Object.assign(pos,at(home,home.yaw+Math.PI,164))
      if(id==='bulwark'){home.maxHp+=120;home.hp+=120}
      if(id==='control')s.production=Math.min(s.production,24-level*2)
      if(id==='depot')s.repairRadius=160+level*20
      if(id==='grid')s.powerMax+=45
      const prev=extra.find(a=>a.type===id&&!a.dead)
-     if(prev){prev.unitScale=1.1+.16*level;prev.hp+=55;prev.maxHp+=55}
+     if(prev){prev.unitScale=1+.04*level;prev.hp+=55;prev.maxHp+=55}
      else{
        const hp=id==='depot'?155:175
-       const a={...pos,yaw:home.yaw,z:scene.groundAt(pos.x,pos.y)+2,model:id,type:id,ground:true,facility:true,hostile:false,unitScale:1.26,hp,maxHp:hp,hitRadius:22,height:24,shot:0}
+       const a={...pos,yaw:home.yaw,z:scene.groundAt(pos.x,pos.y)+2,model:id,type:id,ground:true,facility:true,hostile:false,unitScale:1.04,hp,maxHp:hp,hitRadius:22,height:24,shot:0}
        extra.push(a)
        if(id==='depot')s.station=a
        if(workshops.includes(id))clocks[id]=id==='swarmBay'?4:12
@@ -206,16 +263,22 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
        hp,maxHp:hp,hitRadius:ship?30:14,height:ship?23:15,shot:.2,hostile:false})
    }
    flightBuilding(id,item.level+1)
+   const built=buildings().findLast(a=>(a.bay||a.type)===id)
+   if(built){
+     if(!built.tier){const loc=autoPlace(built);if(loc)move(built,loc)}
+     built.tier=item.pool?1:item.level+1;built.built=s.elapsed
+   }
    if(s.report)s.report.spent+=item.cost
    s.powerUsed+=item.power;s.coins-=item.cost;sound('upgrade',home);return true
  }
- function retire(id){
+ function retire(id,chosen){
    const item=stock().find(g=>g.id===id)
    if(!s.active||s.over||s.selecting||!item?.refund)return false
    if(id in s.infrastructure){
      const n=--s.infrastructure[id],a=extra.find(v=>v.type===id&&!v.dead)
-     if(n){a.unitScale=1.1+.16*n;a.maxHp-=55;a.hp=Math.min(a.maxHp,a.hp)}
+     if(n){a.unitScale=1+.04*n;a.maxHp-=55;a.hp=Math.min(a.maxHp,a.hp)}
      else a.dead=true
+     if(id==='grid')s.powerMax-=45
      if(id==='bulwark'){home.maxHp-=120;home.hp=Math.max(1,home.hp-120)}
      if(id==='depot'){s.repairRadius=n?160+n*20:0;if(!n){s.docked=false;s.station=null;s.inHarbor=false;s.repairSite=null}}
    }else if(id==='patrol'){
@@ -225,8 +288,13 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    }else if(id in s.wings){
      const {unit}=s.wings[id].pop()
      if(unit)unit.dead=true
-   }else extra.findLast(a=>a.type===id&&!a.factory&&!a.dead).dead=true
+   }else {
+     const a=chosen||extra.findLast(a=>a.type===id&&!a.factory&&!a.dead)
+     const salvage=Math.floor((a.investment||0)/2)
+     s.coins+=salvage;record(id).refund+=salvage;a.dead=true
+   }
    flightBuilding(id,item.level-1)
+   for(const a of buildings())if(!item.pool&&(a.bay||a.type)===id)a.tier=item.level-1
    if(workshops.includes(id))trimLine(id,item.level-1)
    s.powerUsed-=item.power;s.coins+=item.refund;record(id).refund+=item.refund;return true
  }
@@ -293,7 +361,8 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    const building=extra.filter(v=>!v.dead&&!v.decor&&(v.ground||v.marine)&&dist(v,a)<190).sort((x,y)=>dist(x,a)-dist(y,a))[0]
    const fighter=extra.find(v=>['patrol','lancer','medic'].includes(v.type)&&!v.takeoff&&!v.dead&&dist(v,a)<180)
    const priority=extra.filter(v=>!v.dead&&v.facility&&dist(v,a)<(a.marine?1100:440)).sort((x,y)=>threat(y)-threat(x))[0]
-   const target=(a.type==='bomber'||a.id%5===1?priority:null)||building||(s.elapsed>105&&a.id%3===0?null:fighter)||home
+   const economic=s.war?.commander===4&&a.type==='bomber'&&extra.find(v=>!v.dead&&['mint','grid','yard'].includes(v.type)&&dist(a,v)<600)
+   const target=economic||(a.type==='bomber'||a.id%5===1?priority:null)||building||(s.elapsed>105&&a.id%3===0?null:fighter)||home
    const intensity=s.difficultyId==='easy'?.85:s.difficultyId==='normal'?1:1.08
    const damage=(a.marine?a.type==="warship"?24:16:drone?20:a.type==='bomber'?24:a.elite?13:9)*intensity*(1+Math.min(.85,Math.max(0,s.elapsed-120)/720))
    fire(a,target,damage*(s.enemyPower||1)*(a.marine?.82:1)*[.65,.82,.9,1,1.08][s.phaseIndex],true)
@@ -337,6 +406,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    for(const v of extra.filter(v=>v.factory===id&&!v.dead).slice(cap))v.dead=true
  }
  function release(a){
+   if(!a.released)wreck(s,a)
    if(a.bay&&!a.released){
      const id=a.bay
      a.released=true;s.powerUsed-=byId[id].power*level(byId[id])
@@ -439,7 +509,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    }
  }
  const threat=a=>({aegis:10,prism:9,depot:8,shore:7,sensorBlue:6,mint:5}[a.type]||2)
- const productionRate=()=>s.efficiency*(s.held.factory?1.3:1)
+ const productionRate=()=>s.efficiency*(s.pilot?.rank>=7?1.12:1)*(s.held.factory?1.3:1)
  function spawnShip(type,origin,factory){
    for(let n=0;n<180;n++){
      const pos=at(origin,n*2.399,115+n*2.8)
@@ -488,8 +558,9 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    s.income=income
    if(s.elapsed>=s.nextIncome){s.nextIncome+=10;s.coins+=income;s.earnedCoins+=income;if(b.mint)record('mint').gold+=b.mint*9;if(s.held.oil)record('oil').gold+=12}
    s.radarBonus=b.sensorBlue*230
-   const range=620+b.sensorBlue*500
-   s.sensors=[{...home,radius:range}]
+   const radar=extra.find(a=>a.type==='sensorBlue'&&!a.dead)
+   s.sensors=[{...home,radius:620}]
+   if(radar)s.sensors.push({...radar,radius:620+b.sensorBlue*500})
    if(s.held.island)s.sensors.push({...s.held.island,radius:1650})
    if(s.elapsed>=(clocks.scan||0)){
      for(const q of s.sensors)reveal(seen,q,q.radius)
@@ -533,17 +604,17 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    }
    for(const a of extra){
      if(a.dead||a.decor)continue
-     if(b.airshop&&!a.marine&&!a.ground&&dist(a,home)<360)restore('airshop',a,dt*3*b.airshop)
+     if(b.airshop&&!a.marine&&!a.ground&&dist(a,extra.find(v=>!v.dead&&v.type==='airshop')||home)<360)restore('airshop',a,dt*3*b.airshop)
      if(!a.facility)continue
      a.shot-=dt*s.efficiency
      if(a.type==='shore'&&a.shot<=0){
        const foe=actors().find(v=>v.hostile&&v.marine&&!v.submerged&&!v.dead&&dist(v,a)<1250)
-       if(foe){a.yaw=bearing(a,foe);fire(a,foe,14*power,false);a.shot=2.9}
+       if(foe){a.yaw=bearing(a,foe);fire(a,foe,14*power*bonus(a),false);a.shot=2.9}
      }
      if(a.type==='prism'&&a.shot<=0){
        const shot=effects().find(e=>e.enemy&&['bullet','missile'].includes(e.kind)&&e.life>0&&dist(a,e)<480)
        if(shot){
-         record('prism').blocks++;shot.life=0;a.shot=1.4;effects().push({...a,z:a.z+20,kind:'laser',end:{x:shot.x,y:shot.y,z:shot.z},life:.15,maxLife:.15})
+         record('prism').blocks++;shot.life=0;a.shot=1.4/bonus(a);effects().push({...a,z:a.z+20,kind:'laser',end:{x:shot.x,y:shot.y,z:shot.z},life:.15,maxLife:.15})
          if(s.salvage)s.ammo=Math.min(s.ammoCap,s.ammo+2)
        }
      }
@@ -553,7 +624,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    const naval=a.marine
    if(!naval&&!['patrol','lancer','blueDrone','hammer','strike'].includes(a.type))return false
    const order=s.orders[naval?'navy':'air']
-   const id=naval&&!s.infrastructure.admiral&&!['back','hold'].includes(order.id)?'hold':order.id
+   const id=naval&&!s.infrastructure.admiral&&!(s.pilot?.rank>=8)&&!['back','hold'].includes(order.id)?'hold':order.id
    const attack=a.type==='hammer'||a.type==='strike'
    if(id==='hold'&&order.explicit)a.escort=null
    if(id==='hold'&&!a.factory&&!naval&&!(attack&&order.explicit))return false
@@ -602,8 +673,13 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    const {control}=s.infrastructure
    strategy(dt,p);barrage();if(s.over)return
    if(!s.firstGrant&&s.repelled>=5&&s.buildCount>0){
-     s.firstGrant=true;s.coins+=60;s.earnedCoins+=60
-     emit('support',{text:'首防奖励 · +60 金币'})
+     s.firstGrant=true
+     if(s.war){
+       s.windowEnd=s.elapsed+30;s.countdown+=16;s.nextFleet=Math.max(s.nextFleet,s.windowEnd)
+       for(const a of actors())if(a.industrial&&a.launch)a.launchClock+=16
+     }
+     s.coins+=60;s.earnedCoins+=60
+     emit('support',{text:'首防 +60 · 敌军整补 30 秒，出击抢点'})
    }
    if(!s.counter&&(s.elapsed>=480||s.found)){
      s.counter=true;s.counterAt=s.elapsed
@@ -648,7 +724,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
        if(goal&&!sea)a.yaw=bearing(a,goal)
        if(sea)a.roll=.022*Math.sin(s.elapsed)
        a.shot-=dt
-       if(goal&&a.shot<=0){fire(a,goal,(sea?17:8)*firepower,false);a.shot=sea?2.4:3}
+       if(goal&&a.shot<=0){fire(a,goal,(sea?17:8*bonus(a))*firepower,false);a.shot=sea?2.4:3}
        continue
      }
      const air=a.type==='patrol'
@@ -668,7 +744,7 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
      else if(target)a.yaw=bearing(a,target)
      a.shot-=dt
      if(target&&a.shot<=0){
-       fire(a,target,(air?1.8:a.marine?5.5:3)*firepower,false)
+       fire(a,target,(air?1.8:a.marine?5.5:3*bonus(a))*firepower,false)
        a.shot=air?1.15:a.marine?1.05:.76
      }
    }
@@ -682,5 +758,11 @@ export function defense({scene,state:s,home,enemy,emit,hit,blast,sound,actors,ef
    if(!s.active||s.over||!Number.isFinite(x+y))return
    s.route={x:clamp(x,0,size),y:clamp(y,0,size)}
  }
- return {requestAid,supportMenu,stock,buy,retire,command,aa:(a,t)=>fire(a,t,5,true),dock(){s.docked=!!s.repairSite&&!s.docked;return s.docked},release,update,raid,earn,discover,scan,route,home,extra}
+ return {manage,valid,linked,save:()=>({home,extra,rounds,lots,serial,warning,alert,readyAt,salvos,clocks}),
+ load(d){
+   ;({serial,warning,alert}=d)
+   for(const [a,b] of [[extra,d.extra],[lots,d.lots],[rounds,d.rounds],[salvos,d.salvos]])a.splice(0,a.length,...b)
+   Object.assign(clocks,d.clocks);Object.assign(readyAt,d.readyAt);Object.assign(accounts,s.accounts);s.accounts=accounts
+   seen.set(s.explored);s.explored=seen
+ },requestAid,supportMenu,stock,buy,retire,command,aa:(a,t)=>fire(a,t,5,true),dock(){s.docked=!!s.repairSite&&!s.docked;return s.docked},release,update,raid,earn,discover,scan,route,home,extra}
 }

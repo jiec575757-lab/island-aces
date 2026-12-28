@@ -13,7 +13,7 @@ const tick=n=>{
    c.step(.05)
    while(c.state.selecting){
      const key=c.state.choices.find(u=>u.id==='amp')?.id||c.state.choices[0].id
-     assert(!economyOnly&&key==='amp'&&c.chooseUpgrade(key)||c.skipUpgrade())
+     assert(!economyOnly&&!c.state.ranks.amp&&key==='amp'&&c.chooseUpgrade(key)||c.skipUpgrade())
    }
  }
 }
@@ -72,6 +72,8 @@ for(const diff of ['easy','normal','hard']){
  for(const buy of [false,true]){
    seed=73;c.start(diff)
    // Isolate unattended base survival from a pilot killed on the runway.
+   // A parked test observer can now be detected by the additional patrols.
+   c.checkpoint().S.grace=360
    const h=c.state.home
    scene.restart({x:h.x+Math.cos(h.yaw)*(h.x<4096?1800:-1800)*Math.sign(Math.cos(h.yaw)||1),y:h.y+Math.sin(h.yaw)*(h.y<4096?1800:-1800)*Math.sign(Math.sin(h.yaw)||1),yaw:h.yaw})
    for(let i=0;i<6600&&!c.state.over;i++){

@@ -77,7 +77,7 @@ function fixture(){
    assert(q.held,q.type)
  }
  assert.equal(s.income,31);assert.equal(Object.keys(s.held).length,8)
- assert(get('cruiser'));assert(s.sensors.length===2)
+ assert(get('cruiser'));assert.equal(s.sensors.length,3);assert(s.sensors.some(a=>a.type==='sensorBlue'&&a.radius===1120))
  console.log('Destructible station, income, radar, 8 neutral sites and port support OK')
 }
 {

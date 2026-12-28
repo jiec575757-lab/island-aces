@@ -228,7 +228,7 @@
 /* Flight operations / persistent hangar */
 #flight.at-home{container:hangar / size}
 #flight #home[hidden],#research[hidden],#lobby[hidden],#flight.in-combat #main-toggle{display:none}
-#flight.at-home>.ui:not(#home,#settings,#privacy-screen,#briefing),#flight.at-home>#weather,#flight.at-home>#flame{display:none}
+#flight.at-home>.ui:not(#home,#settings,#privacy-screen,#briefing,#bridge40),#flight.at-home>#weather,#flight.at-home>#flame{display:none}
 #flight.at-home #settings{z-index:128}
 #flight #privacy-screen{z-index:150}
 #flight #boot{z-index:165;pointer-events:none}
@@ -680,4 +680,56 @@
 @container arena (max-height:590px) or (max-width:975px){
  #unit-labels span{font-size:10px;padding:0 4px}
  #capture-status{top:26%;font-size:11px;min-width:170px;padding:4px 10px}
+}
+
+/* Operations desk */
+#flight .overlay40{position:absolute;inset:0;display:grid;place-items:center;background:#041526cc;z-index:290;cursor:auto;visibility:visible;color:#e7f7fa;pointer-events:auto;font-size:clamp(11px,1.72cqh,15px);touch-action:pan-y}
+.sheet40{width:min(760px,94cqw);max-height:94cqh;overflow:auto;scrollbar-width:thin;background:linear-gradient(140deg,#143950,#081f32 63%);box-shadow:0 22px 80px #00102080;border-top:3px solid #64e4da;padding:clamp(12px,2.6cqh,26px);line-height:1.72}
+.sheet40 canvas{image-rendering:pixelated}
+.sheet40 header,.sheet40 footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sheet40 header{justify-content:space-between;margin-bottom:1.7cqh;font-size:1.12em}
+.sheet40 footer{margin-top:1.7cqh}
+.sheet40 header b,.sheet40 small,.sheet40 aside b,#note40,#war-info{color:#8fe2dd}
+.sheet40 h2,.sheet40 h3,#fund40,#wait40{color:#ffd082;margin:.5em 0}
+.sheet40 p{color:#c7dce7;margin:.7em 0}
+.sheet40 button{font-size:inherit;line-height:1.4;padding:7px 12px;background:#1f425a;border:none;box-shadow:none;min-height:30px}
+.sheet40 button:hover:enabled{background:#326380}
+.sheet40 button:disabled{cursor:default;opacity:.46}
+.sheet40 button.on40,#flight #layout-open,#home #continue-run{background:#69e2cd;color:#092538}
+#war-info{max-width:380px;font-size:11px;line-height:1.5;margin:4px 0}
+.lesson40,.career40{display:grid;align-items:center;grid-template-columns:48% 1fr;gap:4%}
+.lesson40 canvas,#info40 canvas{width:100%;background:repeating-linear-gradient(0deg,#0c263c80 0 14px,#16435a80 14px 15px)}
+#prev40{margin-left:auto}
+.careerSheet{width:min(875px,95cqw)}
+.tree40{display:grid;grid-template-columns:1fr 1fr;gap:18px 10px;margin:8px auto 18px;background:linear-gradient(90deg,transparent 24.5%,#52bbb788 25%,transparent 25.5% 74.5%,#52bbb788 75%,transparent 75.5%) 0 0/100% 54% no-repeat,linear-gradient(90deg,transparent 49.7%,#72dad2 50%,transparent 50.3%)}
+.tree40 button{position:relative;opacity:1!important}
+.tree40 button:disabled{background:#102c41;color:#7e9baa}
+.tree40 button span{font-size:1em;margin:0;opacity:1}
+.tree40 button small{display:block;font-size:.8em}
+.tree40 button.on40 small{color:#175266}
+.tree40 button:first-child,.tree40 button:nth-child(n+6){grid-column:1 / -1;margin:0 15%}
+.tree40 button:first-child:after,.tree40 button:nth-child(6):before{content:'';position:absolute;left:14%;right:14%;height:1px;background:#47acac}
+.tree40 button:first-child:after{bottom:-9px}.tree40 button:nth-child(6):before{top:-9px}
+.career40 progress{accent-color:#69ead5;width:100%}
+.keys40{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.keys40 b{color:#ffd38f;float:right}
+.settings40>div:first-child button{margin:3px}
+.replay40 canvas{width:100%;max-height:56cqh;object-fit:contain}
+.plan40{width:min(1150px,97cqw);padding:1.8cqh}
+.planBody{display:grid;grid-template-columns:1fr min(52cqw,70cqh) 1.12fr;gap:1.4cqw}
+#catalog40,#info40{max-height:min(52cqw,70cqh);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y}
+#catalog40 button,#info40 button{display:block;width:100%;margin:0 0 5px;text-align:left}
+#catalog40 small{display:block;font-size:.85em;color:inherit;opacity:.78}
+#grid40{width:100%;aspect-ratio:1;touch-action:none;cursor:crosshair}
+#merit{color:#fcd080;margin:5px 0}
+#home .bank{gap:1.2cqw}
+#flight #home:has(#continue-run:not([hidden])) .actions{gap:6px;margin-top:2cqh}
+@container (max-height:530px){
+ .sheet40 button{padding:4px 7px;min-height:23px}
+ .sheet40 header{font-size:1em}
+ #home .bank #home-wins{display:none}
+ #home .bank button{font-size:10px;padding:3px 6px}
+ #flight #home:has(#continue-run:not([hidden])) .actions{grid-template-columns:1fr 1fr;width:100%}
+ #home .actions #continue-run,#home:has(#continue-run:not([hidden])) .actions #home-launch{font-size:12px;padding:6px}
+ .actions>div{grid-column:1/-1}
 }

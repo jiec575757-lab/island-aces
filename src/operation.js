@@ -220,5 +220,9 @@ export function operation(api){
   s.ending=[base,...bosses,...sites.filter(a=>!a.dead)].map(({x,y,z})=>({x,y,z}))
   for(const a of bosses)a.dead=true
  }
- return {deck,update,alive,sabotage,paint,finish,covers,selected,bosses,sites,base,get targets(){return [...fixed,...bosses]},get active(){return active}}
+ return {save:()=>({base,sites,props,bosses,timed,phase,clock,active,tick,nextAir,nextAA,nextSAM,nextSpecial,fire,heatAt,finale}),
+ load(d){
+   ;({phase,clock,active,tick,nextAir,nextAA,nextSAM,nextSpecial,fire,heatAt,finale}=d)
+   for(const [a,b] of [[props,d.props],[bosses,d.bosses],[timed,d.timed]])a.splice(0,a.length,...b)
+ },deck,update,alive,sabotage,paint,finish,covers,selected,bosses,sites,base,get targets(){return [...fixed,...bosses]},get active(){return active}}
 }

@@ -5,10 +5,12 @@ import {defense,plan} from './front.js'
 import {skills,amplified,unlockLevel} from './specials.js'
 import {bonuses} from './career.js'
 import {planes,regions,pairs,activeEvolutions,campaignStats} from './campaign.js'
-import {operation} from './operation.js?v=3.8.2'
+import {operation} from './operation.js?v=4.0.0'
 import { clearSight, wingModes, incoming, impactPart } from './sortie.js'
-import { mobilization, offensive, difficulties, headquarters, satelliteTypes, formations, fleet, runway, taxi, traits } from './siege.js?v=3.8.2'
-import { UPGRADES, upgradeById, deriveStats, xpRequired, PLAYER_MAX_HP, WING_SHARE } from './upgrades.js?v=3.8.2'
+import {reconnect} from './snapshot.js'
+import { mobilize, logistics, purchase, doctrine, industry, wreck } from './war.js'
+import { mobilization, offensive, difficulties, headquarters, satelliteTypes, formations, fleet, runway, taxi, traits } from './siege.js?v=4.0.0'
+import { UPGRADES, upgradeById, deriveStats, xpRequired, PLAYER_MAX_HP, WING_SHARE } from './upgrades.js?v=4.0.0'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), angle=a=>a-Math.PI*2*Math.round(a/(Math.PI*2))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
 const segment=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy+(p.z-a.z)*dz)/(dx*dx+dy*dy+dz*dz||1),0,1);return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t,p.z-a.z-dz*t)}
@@ -88,6 +90,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     S.ammo=Math.min(stats.ammoMax,S.ammo+3)
   }
   const fighting=()=>op&&actors.includes(op.base)&&!op.base.dead
+  const selectedObjective=()=>op?.selected()||S.war?.sites.find(a=>a.targetId===S.target&&!a.dead)
   const targets=()=>fighting()?actors.concat(op.targets):actors
   const fieldDamage=(amount,from)=>damage(amount*rules.damage*S.enemyPower,from)
   let jammer=null,runId=0
@@ -120,6 +123,12 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const at=scene.telemetry
     const units=actors.filter(a=>!a.submerged&&(!front||!a.hostile||((a.type!=='hq'||S.found)&&horizontal(a,at)<1150)))
     if(front){
+      if(S.war)for(const q of S.war.wrecks){
+        const age=S.elapsed-q.at
+        if(horizontal(at,q)>920||q.marine&&age>30)continue
+        if(age<3.2)units.push({...q,model:q.original,decor:true,pitch:q.marine?age*.17:0,roll:age*.14,z:q.z-age*age*(q.marine?4:3)})
+        units.push({...q,model:'wreck',decor:true,ruin:true,marine:false,oil:q.marine,z:q.marine?-2:q.z,unitScale:q.marine?.46:1.2})
+      }
       if(horizontal(at,front.home)<1500)units.push(front.home)
       for(const site of S.posts)if(horizontal(at,site)<1250)units.push(site)
       for(const unit of front.extra)if(!unit.dead&&horizontal(at,unit)<1400)units.push(unit)
@@ -129,7 +138,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     scene.setCombat(units,effects)
     const broken=S.parts||{}
     scene.setCombatFlight?.(S.active?{
-      fieldSize:S.fieldSize,docked:S.docked,hazard:S.hazard,repairSite:S.station,repairRadius:S.repairRadius,plane:plane.id,region:region.id,nozzle:plane.nozzle,rotor:ev.has('vulcan')&&S.firing?Math.floor(S.elapsed*18)%12:0,evolved:[...ev],
+      firing:S.firing,pilot:S.pilot,commander:S.war?.commander,elapsed:S.elapsed,fieldSize:S.fieldSize,docked:S.docked,hazard:S.hazard,repairSite:S.station,repairRadius:S.repairRadius,plane:plane.id,region:region.id,nozzle:plane.nozzle,rotor:ev.has('vulcan')&&S.firing?Math.floor(S.elapsed*18)%12:0,evolved:[...ev],
       activeId:S.skillTime>0?plane.id:null,skillProgress:1-S.skillTime/(S.skillDuration||1),
       speed:stats.speed*(using(1)?1.45+.05*S.amp:1)*(broken.engine?.82:1)*(cloaked()&&ev.has('ghost')?1.6:1),
       agility:stats.agility*(1-.12*Number(!!broken.left)-.12*Number(!!broken.right)),
@@ -173,6 +182,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     }
     stats.speed*=1+.015*levels
     stats.ammoMax+=training.ammo+levels*3;stats.ammoRegen+=training.supply;stats.damage*=training.power
+    if(S.pilot?.level>=20){stats.agility*=1.08;stats.ammoMax+=8}
     if(!ev.has('phase'))S.phaseShield=0
     if(!ev.has('orbital'))beamTime=0
     if(!ev.has('nest'))escorts=[]
@@ -234,7 +244,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       pos.z=source?source.z+source.height+12:p.z+((id%3)-1)*12
       pos.z=Math.max(scene.groundAt(pos.x,pos.y)+18,pos.z)
     }
-    if(!pos)return null
+    if(!pos||S.war&&!source?.garrison&&!def.ground&&!purchase(S.war,type,def.marine))return null
     const zone=patrol&&air(def)&&type!=='drone'?{...pos,radius:145+(id%3)*18,phase:a}:null
     if(zone){
       Object.assign(pos,atDistance(zone,a,zone.radius*.58))
@@ -250,7 +260,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   const airCount=()=>actors.filter(a=>isHostile(a)&&air(a)&&!a.regional).length
   const hq=()=>actors.find(a=>a.type==='hq'&&isHostile(a))
   function announce(a){
-    if(front&&!S.found&&a.type==='hq')return
+    if(front&&!S.found&&(a.type==='hq'||industry[a.type]))return
     emit('spawn',{type:a.type,name:a.name,detail:traits[a.type]})
   }
   function launch(source,type,lane=1,delay=0){
@@ -263,6 +273,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       if(a.raid){
         a.role=type==='bomber'?'bomber':type==='fast'?'dive':['escort','flank','pursuit','raider'][a.id%4]
         a.group=100+S.wave
+        if(S.war?.commander===2&&a.damage)a.missiles='salvo'
       }else a.role=['lure','dive','pursuit','standoff'][a.id%4]
       if(!a.raid)a.zone={x:source.x,y:source.y,z:90,radius:435,phase:a.id}
       a.masked=true
@@ -277,6 +288,10 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const hp=type==='hq'?rules.hp:def.hp
     const a={...def,...center,type,hp,maxHp:hp,id:sequence++,hostile:true,age:0,grade:S.level,
       yaw,pitch:0,roll:0,shot:4,sam:6,rocket:8,launchClock:def.launch,laserClock:6,collision:0,dead:false}
+    if(front&&industry[type]){
+      a.name=industry[type][0]
+      if(type==='base')Object.assign(a,{model:'base3',hitRadius:36})
+    }
     scene.prepareField?.(a)
     a.z=scene.groundAt(a.x,a.y)+1
     promoteEnemy(a);actors.push(a);announce(a)
@@ -294,6 +309,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
         if(base.sites.some(site=>horizontal(site,pos)<215))continue
         if([...actors,...(op?.bosses||[])].some(a=>(a.marine||a.type==="boss"&&a.ground)&&!a.dead&&horizontal(a,pos)<185))continue
         base.sites.push(pos)
+        if(front&&Math.min(pos.x,pos.y,S.fieldSize-pos.x,S.fieldSize-pos.y)<120){base.sites.pop();continue}
         establishBase(satelliteTypes[index],pos,yaw)
         S.satellites++
         return
@@ -309,7 +325,8 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       const yaw=bearingTo(center,h)
       const half=raid?3:1
       for(let n=-half;n<=half;n++){
-        const jet=spawn(raid&&n===0?'bomber':'fighter',{source:{...center,z:90,height:0},bearing:yaw,distance:0})
+        const jet=spawn(raid&&n===0?'bomber':'fighter',{source:{...center,z:90,height:0,garrison:true},bearing:yaw,distance:0})
+        if(!jet)continue
         Object.assign(jet,atDistance(atDistance(center,yaw,n===0?55:Math.abs(n)===3?-330:0),yaw+Math.PI/2,n*86),
           {regional:true,group:index,yaw,raid,formationSlot:n,role:raid?(n===0?'bomber':Math.abs(n)===2?'flank':'escort'):'patrol',zone:raid?null:{...center,radius:575,phase:n*.25+index},shot:1.3})
         actors.push(jet)
@@ -318,16 +335,17 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     S.sectors=sectors.length;S.nextFleet=18;S.shipWaves=0
   }
   function coastalAttack(){
-    if(S.elapsed<S.nextFleet)return
+    if(S.elapsed<S.nextFleet||S.war.loss.base2)return
     S.nextFleet=S.elapsed+4
     if(actors.filter(a=>isHostile(a)&&a.marine&&a.raid).length>=(S.elapsed<300?3:2))return
-    const type=S.shipWaves%3===2?'warship':'gunboat',h=front.home,d=ENEMIES[type]
+    const type=S.war.commander===1||S.shipWaves%3===2?'warship':'gunboat',h=front.home,d=ENEMIES[type]
     for(let r=940;r>=460;r-=40)for(let i=0;i<56;i++){
       const a=h.yaw+i*2.399,q=atDistance(h,a,r),yaw=a+Math.PI
       if(Math.min(q.x,q.y,S.fieldSize-q.x,S.fieldSize-q.y)<65||!afloat(scene,q.x,q.y,yaw,d.water))continue
       if([...actors,...front.extra].some(v=>v.marine&&horizontal(q,v)<130))continue
+      if(!purchase(S.war,type,true))return
       const ship=promoteEnemy({...d,...q,type,hostile:true,raid:true,id:sequence++,z:2,yaw,age:0,maxHp:d.hp,shot:4,sam:5,rocket:8,roll:0,pitch:0})
-      actors.push(ship);S.shipWaves++;S.nextFleet=S.elapsed+[24,30,44,54,60][S.phaseIndex]*(S.enemyHeld.port?.8:1)
+      actors.push(ship);S.shipWaves++;S.nextFleet=S.elapsed+[24,30,44,54,60][S.phaseIndex]*(S.enemyHeld.port?.8:1)/S.war.sea
       emit('spawn',{type,name:d.name,detail:'近海突袭 · 正向我方基地推进'})
       return
     }
@@ -341,14 +359,15 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       S.enemyPlan=sky>=3?'舰炮压制':fleet>=2?'轰炸突袭':['编队突袭','海空协同','两翼包抄','纵深拦截','核心固守'][S.phaseIndex]
       if(sky>=3&&S.phaseIndex===1)S.nextFleet=Math.min(S.nextFleet,S.elapsed+20)
     }
-    if(S.wave%2===0)addSatellite(base)
+    if(!front&&S.wave%2===0)addSatellite(base)
     // Ships have their own berths so a full squadron cannot suppress naval waves.
-    if(S.wave>=fleet.first&&(S.wave-fleet.first)%fleet.period===0){
+    if((!front||S.elapsed>=(S.war.navalAt||0))&&S.wave>=fleet.first&&(S.wave-fleet.first)%fleet.period===0){
       const start=(S.wave-fleet.first)/fleet.period
       for(let i=0;i<fleet.types.length;i++){
         const type=fleet.types[(start+i)%fleet.types.length]
         if(S.wave<SPAWN_UNLOCKS[type])continue
         const ship=spawn(type,{source:base,bearing:base.yaw+S.wave})
+        if(ship&&front)S.war.navalAt=S.elapsed+rules.interval*fleet.period/S.war.sea-.1
         if(ship&&region.id===4){
           actors.push(ship);announce(ship)
           const second=spawn(type,{source:base,bearing:base.yaw+S.wave+Math.PI})
@@ -373,6 +392,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       if(front&&i===2&&S.wave>=2){
         choice=S.enemyPlan==='轰炸突袭'?'bomber':['fighter','bomber','fast','hunter','stealth'][S.phaseIndex]
       }
+      if(front)choice=doctrine(S.war,S.wave,i,choice)
       if(airCount()>=rules.cap)break
       // Additional pairs leave the hangar only after the previous pair clears it.
       if(!op.alive(i%2?'strip2':'strip1'))continue
@@ -389,15 +409,15 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   function tickOperations(dt,p){
     const base=hq()
     if(!base)return
-    if(front)coastalAttack()
-    S.countdown-=dt*(1+(S.enemyHeld?.factory?.15:0)+(S.enemyHeld?.oil?.08:0))
+    if(front){logistics(S,dt);coastalAttack()}
+    S.countdown-=dt*(S.war?.air||1)*(1+(S.enemyHeld?.factory?.15:0)+(S.enemyHeld?.oil?.08:0))
     if(S.countdown<=1e-8)startWave(base)
     while(pendingFlights.length&&pendingFlights[0].at<=S.elapsed){
       const f=pendingFlights.shift()
       launch(base,f.type,f.lane)
     }
   }
-  function start(difficulty='easy',airframe=0,map=0,kit=null,research={}){
+  function start(difficulty='easy',airframe=0,map=0,kit=null,research={},pilot={},checkpoint=null){
     training=bonuses(research)
     const spec=planes[airframe]||planes[0]
     front=null;op=null;plane={...spec,hp:Math.round(spec.hp*training.hull)};region=regions[map]||regions[0]
@@ -407,11 +427,16 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     actors=[];effects=[];ranks={};stats=deriveStats();timers={};sequence=0;offers=[];pending=0;refreshes=0;wingSlots=[];pendingFlights=[];manualFire=false
     jammer=null;suppressed.clear();warningClock=0;lightning=0
     S={report:{air:0,ships:0,buildings:0,damage:{},spent:0,perks:0},rack:4,rackTime:0,manualShots:0,enemyPower:frontline?offensive.damage:1,skillTime:0,cooldown:0,skillUses:0,ambush:0,skillCD:skills[plane.id].cd*training.charge,coreProgress:0,difficultyId:difficulty,plane:plane.id,region:region.id,maxHp:plane.hp,target:"auto",destroyed:[],phase:1,bossActive:false,phaseShield:0,difficulty:rules.name,won:false,satellites:0,countdown:0,tracking:0,heat:0,hot:false,wingMode:0,parts:{},threat:null,active:true,over:false,revived:false,hp:plane.hp,shield:0,score:0,kills:0,wave:0,level:1,xp:0,elapsed:0,firing:false,shotClock:0,ammo:60,recovery:0,grace:rules.grace,cloak:0}
+    S.pilot=pilot
+    if(pilot.alt&&pilot.level>=10)S.skillCD=24*training.charge
     cancelAim();ranks={...plane.ranks}
+    if(pilot.rank>=3&&!ranks.radar)ranks.radar=1
     if(kit)for(const id of [kit.a,kit.b])if(upgradeById[id])ranks[id]??=1
     rebuildStats();S.ammo=stats.ammoMax;S.shield=stats.shieldMax
     scene.clearFields?.();scene.setRegion?.(region.id,plane,frontline);scene.pointerLeave?.();scene.release?.()
-    const mapPlan=frontline?plan(random,scene):null
+    const mapPlan=frontline?structuredClone(checkpoint?.S.origin||plan(random,scene)):null
+    S.origin=structuredClone(mapPlan);S.log=[]
+    S.token=Date.now()+'-'+Math.random()
     scene.restart?.(mapPlan?.spawn)
     if(frontline){
       front=defense({scene,state:S,...mapPlan,emit,hit,blast,sound,rules,targets,actors:()=>actors,effects:()=>effects,lose(){
@@ -419,6 +444,8 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
         emit('over',{...S,best})
       }})
       front.scan(scene.telemetry)
+      S.coins+=pilot.rank>=5?30:0
+
     }
     const p=scene.telemetry
     lastPosition={...p}
@@ -432,10 +459,28 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
         const jet=spawn(type,{source:boss,bearing:boss.yaw+(other?1:-1),distance:35})
         if(jet){actors.push(jet);announce(jet)}
       }})
-    if(front)base.masked=true
-    startWave(base);if(front)seedSquadrons();sync()
+    if(front){
+      base.masked=true
+      mobilize(S,random)
+      for(let i=0;i<satelliteTypes.length;i++)addSatellite(base)
+      S.war.sites=actors.filter(a=>industry[a.type])
+      for(const a of S.war.sites){
+        const [name,result]=industry[a.type]
+        Object.assign(a,{name,result,targetId:a.type,industrial:true})
+        if(a.type==='base')Object.assign(a,{model:'base3',launch:16,launchClock:16,capacity:2})
+      }
+    }
+    if(checkpoint){
+      const d=checkpoint
+      reconnect(d,[[d.S.home,front.home],[d.op.base,op.base],...op.sites.map((v,i)=>[d.op.sites[i],v])])
+      Object.assign(S,d.S);front.load(d.front);op.load(d.op)
+      ;({actors,effects,ranks,stats,timers,sequence,offers,pending,refreshes,wingSlots,pendingFlights,plane,training,lastPosition,escorts,beamTime,volley,warningClock,weather,lightning}=d)
+      ev=new Set(d.ev);scene.flightLoad?.(d.flight);cancelAim()
+    }else{startWave(base);if(front)seedSquadrons()}
+    sync()
   }
   function stop(){
+    scene.moorings=[]
     cancelAim();save();S.active=false;S.over=false;S.firing=false;S.threat=null;S.home=null;S.fieldSize=0;S.parts={};S.ew=false;S.relay=false
     actors=[];effects=[];offers=[];pending=0;refreshes=0;wingSlots=[];pendingFlights=[];jammer=null
     front=null;op=null;plane=planes[0];region=regions[0];escorts=[];suppressed.clear();scene.clearFields?.();scene.setRegion?.(0,null);rebuildStats();sync()
@@ -496,6 +541,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     }
     if(ranks.fort)amount*=.68
     S.lastHit=from?.name||from?.type||"敌方火力"
+    S.log.push({at:S.elapsed,source:S.lastHit,amount:Math.ceil(amount)});if(S.log.length>8)S.log.shift()
     const absorbed=Math.min(shieldAvailable(),amount);S.shield-=absorbed;S.hp=Math.max(0,S.hp-(amount-absorbed)*(S.hp<=plane.hp*.5?1-stats.armor:1));S.recovery=0;S.grace=rules.name===difficulties.easy.name?.85:rules.name===difficulties.normal.name?.55:.45
     if(amount>absorbed&&S.hp>0){
       const part=impactPart(scene.telemetry,from)
@@ -506,7 +552,14 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     return true
   }
   function kill(a,credit=true,guard=false){
-    if(a.dead)return;a.dead=true;blast(a,a.marine?32:a.ground?23:12)
+    if(a.dead)return;a.dead=true
+    wreck(S,a)
+    if(a.industrial){
+      S.war.loss[a.type]=true;logistics(S,0)
+      if(S.target===a.type)S.target='auto'
+      emit('support',{text:a.name+'被毁 · '+a.result})
+    }
+    blast(a,a.marine?32:a.ground?23:12)
     if(credit)emit("defeated",{id:a.type})
     if(!credit){sound('explosion',a,.8);return}
     S.report[a.marine?'ships':a.ground?'buildings':'air']++
@@ -555,7 +608,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   const bearingTo=(from,to)=>Math.atan2(to.x-from.x,from.y-to.y)
   function nearest(p,range=stats.autoRange,cone=Math.PI){
     let target=null,best=range
-    const preferred=fighting()&&op.selected()
+    const preferred=fighting()&&selectedObjective()
     if(preferred&&!(region.id===5&&op.covers(p,preferred))&&!preferred.masked&&!preferred.submerged&&dist(p,hitCenter(preferred))<=range&&Math.abs(angle(bearingTo(p,preferred)-p.yaw))<=cone)return preferred
     for(const a of targets()){if(!isHostile(a)||a.takeoff||a.submerged||a.masked||a.hp<=0||region.id===5&&op?.covers(p,a))continue;const d=dist(p,hitCenter(a)),bearing=bearingTo(p,a);if(d<best&&Math.abs(angle(bearing-p.yaw))<=cone){target=a;best=d}}
     return target
@@ -732,12 +785,18 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
   function activate(){
     if(!S.active||S.over||offers.length||S.cooldown>0||S.skillTime>0)return false
     if(S.level<unlockLevel)return false
+    if(S.pilot?.alt&&S.pilot.level>=10){
+      const p=scene.telemetry;S.cooldown=24*training.charge;S.skillUses++
+      S.phaseShield=1.6+.08*(ranks.amp||0)
+      pulse(p,210,1.8);blast(p,210,'phase')
+      emit('support',{text:'折跃屏障 · 短暂免伤与脉冲干扰'});return true
+    }
     const p=scene.telemetry,skill=amplified(plane.id,suppressed.has('amp')?0:ranks.amp)
     S.amp=skill.n;S.skillDuration=skill.duration
     if(plane.id===3){
       const locks=targets().filter(a=>isHostile(a)&&!a.takeoff&&!a.masked&&!a.submerged&&dist(p,a)<=500)
       if(!locks.length){emit('support',{text:'500 米内无可锁定目标'});return false}
-      const preferred=op?.selected()
+      const preferred=selectedObjective()
       locks.sort((a,b)=>(a===preferred?-1:b===preferred?1:dist(a,p)-dist(b,p)))
       for(let i=0;i<8+S.amp;i++){
         const side=i%2?1:-1,from={...p,...atDistance(p,p.yaw+Math.PI/2,side*8)}
@@ -836,11 +895,11 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       }
     }
     if(!a.launch)return
-    a.launchClock=(a.launchClock??a.launch)-dt
+    a.launchClock=(a.launchClock??a.launch)-dt*(S.war?.air||1)
     if(a.launchClock>0)return
     a.launchClock=2
     if(airCount()>=rules.cap||aircraft.filter(jet=>jet.sourceId===a.id&&isHostile(jet)).length>=a.capacity)return
-    const fighter=launch(a,'fighter')
+    const fighter=launch(a,a.industrial&&a.type==='base3'?'bomber':'fighter')
     if(fighter){a.launchClock=a.launch/rules.pace;aircraft.push(fighter)}
   }
   function sweep(a,growth,muzzle,target,repeat=false){
@@ -969,6 +1028,8 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       return
     }
     const name=a.name||a.type
+    S.lastHit='撞击 · '+name;S.log.push({at:S.elapsed,source:S.lastHit,amount:Math.ceil(loss)})
+    if(S.log.length>8)S.log.shift()
     S.hp=Math.max(0,S.hp-loss);S.recovery=0
     emit('collision',{name,loss,lethal:!S.hp})
     emit('hit',{hp:S.hp,shield:S.shield,shielded:false})
@@ -1056,7 +1117,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       growth.cadence*=rules.pace
       const linked=relay&&!relay.dead&&relay!==a&&horizontal(a,relay)<relay.relay
       const inZone=linked||!a.zone||horizontal(p,a.zone)<=a.zone.radius
-      const sensors=growth.detection*(linked?1.3:1)*visibility*(op&&!op.alive('sensor')?.65:1)*(region.id===6?.7:1)
+      const sensors=growth.detection*(S.windowEnd>S.elapsed?.72:1)*(S.war?.vision||1)*(linked?1.3:1)*visibility*(op&&!op.alive('sensor')?.65:1)*(region.id===6?.7:1)
       const aircraftAI=front&&air(a)
       const range=(a.marine?620:a.ground?575:aircraftAI?offensive.fire:335)*sensors
       let acquired=null
@@ -1079,7 +1140,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
         if(a.retreat&&runway&&op.alive('repair')){
           attackBase=false;acquired=null;course={...runway,z:150}
           if(horizontal(a,runway)<320){a.hp=Math.min(a.maxHp,a.hp+a.maxHp*.18*dt);if(a.hp>=a.maxHp*.87)a.retreat=false}
-        }else if(a.role==='escort'&&horizontal(a,h)>420){
+        }else if(S.war?.coordination!==false&&a.role==='escort'&&horizontal(a,h)>420){
           const leader=aircraft.find(v=>v.type==='bomber'&&!v.dead&&v.raid&&!v.takeoff&&horizontal(v,a)<900)
           if(leader&&(!acquired||d>420)){course={...atDistance(leader,leader.yaw+side*1.9,105),z:leader.z+12};growth.move*=Math.min(1,leader.speed/a.speed+.06)}
         }else if(a.role==='flank'&&!a.flanked){
@@ -1092,7 +1153,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
           else{a.passUntil=0;course={...acquired,z:d>550?180:acquired.z}}
         }else if(acquired&&a.role==='lure'&&d<470&&runway&&horizontal(a,runway)>220)course={...runway,z:120}
         else if(acquired&&a.role==='standoff'&&d<400)course={...atDistance(acquired,bearingTo(acquired,a)+side*.75,425),z:acquired.z}
-        else if(a.raid&&attackBase&&horizontal(a,h)>800&&a.role!=='bomber'){
+        else if(S.war?.coordination!==false&&a.raid&&attackBase&&horizontal(a,h)>800&&a.role!=='bomber'){
           const lead=aircraft.find(v=>v.raid&&v.group===a.group&&v.id<a.id&&!v.takeoff&&!v.dead&&horizontal(a,v)<600)
           if(lead)course={...atDistance(lead,lead.yaw+side*2.15,84+(a.id%3)*35),z:lead.z}
         }
@@ -1179,6 +1240,16 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     const cannonTarget=updateFiring()
     const burst=using(0),cost=(ranks.war?1.8:1)*(burst?.5:1)*(ev.has("vulcan")?.5:1)
     for(let i=0;i<(burst?6:1)&&S.firing&&S.shotClock<=0&&S.ammo>=cost;i++){
+      if(S.pilot?.level>=15&&cannonTarget&&!(S.expertNext>S.elapsed)){
+        const i=plane.id
+        S.expertNext=S.elapsed+[2.8,2,4,4,3.5,4.5,4,3.5][i]
+        const weapon=['穿云弹','截击弹','破甲双弹','集束追击弹','静默穿刺弹','重型破舰弹','干扰弹头','蜂巢护航弹'][i]
+        const count=[1,1,2,3,1,1,1,2][i]
+        for(let j=0;j<count;j++){
+          projectile(p,cannonTarget,{kind:'missile',damage:[4,2.5,3,2,5,cannonTarget.ground||cannonTarget.marine?8:4,2,2.5][i],speed:[332,500,275,310,420,240,375,330][i],offset:(j-(count-1)/2)*.32})
+          Object.assign(effects.at(-1),{weapon,expert:i})
+        }
+      }
       projectile(p,cannonTarget,{speed:430+p.speed*.15,mainGun:true})
       S.ammo-=cost
       S.heat=Math.min(100,S.heat+(ev.has("vulcan")?1.2:2.4)*(burst?.5:1))
@@ -1236,6 +1307,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
       else for(const a of (e.target?.targetId?[e.target,...targets().filter(u=>!u.targetId)]:targets()))if(isHostile(a)&&!a.submerged&&segment(hitCenter(a),prev,e)<(a.hitRadius??r+2)){
         const strike=e.mainGun&&S.ambush>0&&!cloaked()
         if(strike){S.ambush=0;blast(a,16);sound('explosion',a,.7)}
+        if(e.expert===6&&a.type!=='boss')a.stun=Math.max(a.stun||0,1.2)
         hit(a,e.damage+(strike?10+3*S.amp:0),e.canCrit!==false,false,false,e.weapon);e.life=0;if(e.kind!=='bullet')blast(e,16);break}
       if(e.life>0&&e.range<=1e-6){e.life=0;blast(e,17);emit('detonate',{kind:e.kind,reason:'range',x:e.x,y:e.y,z:e.z})}
       if(S.over||offers.length)break
@@ -1244,7 +1316,12 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     instruments(dt,p);sync()
   }
   S={active:false,over:false,hp:PLAYER_MAX_HP,shield:0,score:0,kills:0,wave:1,level:1,xp:0,elapsed:0,ammo:60,cloak:0}
-  return{start,stop,step,damage,activate,beginAim,releaseAim,cancelAim,aimAt(point){if(S.aiming)cursor=point},
+  return{
+    checkpoint(){if(front&&S.active&&!S.over)return {S,actors,effects,ranks,stats,timers,sequence,offers,pending,refreshes,wingSlots,pendingFlights,plane,training,lastPosition,escorts,beamTime,volley,warningClock,weather,lightning,ev:[...ev],flight:scene.flightSave?.(),front:front.save(),op:op.save()}},
+    manage(action,a,q){if(!front||offers.length||!front.manage(action,a,q))return false;sync();return true},
+    validPlot(a,q){return front?.valid(a,q)},
+    linked(a){return front?.linked(a)},
+    start,stop,step,damage,activate,beginAim,releaseAim,cancelAim,aimAt(point){if(S.aiming)cursor=point},
     order(group,id,point){return front?.command(group,id,point)},
     dock(){const d=front?.dock();sync();return d},
     skipUpgrade(){
@@ -1260,7 +1337,7 @@ export function createCombat(scene,onEvent=()=>{},random=Math.random,{autoFire=t
     waypoint(x,y){front?.route(x,y)},
     chooseUpgrade,refreshUpgrades,awardXP,revive,
     setWeather(id,flash=false){weather=id;if(flash)lightning=.75},
-    get installations(){return fighting()&&(!front||S.found)?[op.base,...op.targets]:[]},
+    get installations(){return fighting()&&(!front||S.found)?[op.base,...op.targets,...(S.war?.sites||[])]:[]},
     focus(id){if(fighting()&&(id==='auto'||this.installations.some(a=>a.targetId===id&&!a.dead))){S.target=id;sync();return true}return false},
     cycleWing(){if(S.active&&!S.over&&!offers.length)S.wingMode=(S.wingMode+1)%wingModes.length},
     get runId(){return runId},

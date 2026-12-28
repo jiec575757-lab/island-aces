@@ -1,5 +1,5 @@
 import {workshop} from './machining.js'
-import { CARD_PARTS as UNIT_MODELS } from './unit-models.js?v=3.8.2'
+import { CARD_PARTS as UNIT_MODELS } from './unit-models.js?v=4.0.0'
 
 // Each model uses the same integer [x,y,z,rgb] format as the combat units.
 const ink=[24,30,39],dark=[48,55,68],steel=[88,98,114],rim=[148,163,175],silver=[202,212,215]

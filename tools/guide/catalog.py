@@ -42,6 +42,10 @@ for i,key in stable(enemy_keys,stats['ENEMIES']):
     e=stats['ENEMIES'][key]
     lvl=stats['SPAWN_UNLOCKS'].get(key,1)
     rule,art,links=enemies[i-1] if i<=len(enemies) else ('','','')
+    industry={'base':'军用机场','base3':'重型机库','base2':'海军港口','base4':'通信中心','base5':'军事工厂','jammer':'预警雷达'}
+    if key in industry:
+        lvl=1
+        rule='战役职能 · '+industry[key]+'。'+rule
     if key=='hq':
         rule+=' '+'，'.join(f"{r['name']} {r['hp']} 生命、首阶段每 {r['interval']*1.24:.2f} 秒增援一次" for r in stats['difficulties'].values())+'。'
     if e.get('marine'):

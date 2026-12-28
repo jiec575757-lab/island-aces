@@ -16,6 +16,15 @@ export function createWeather(canvas,onChange=()=>{},onThunder=()=>{}){
       ctx.fillStyle=`rgba(205,225,223,${info.fog*.4})`
       for(let i=0;i<5;i++){const y=fract(i*.217+elapsed*.009)*h;ctx.fillRect(0,Math.round(y),w,Math.max(3,Math.round(h*.08)))}
     }
+    if(current==='cloudy'||info.rain){
+      for(let i=0;i<6;i++){
+        const x=w*fract(i*.347+elapsed*.012),y=h*fract(i*.757+elapsed*.005)
+        for(let k=0;k<10;k++){
+          ctx.fillStyle='rgba(215,235,252,.035)'
+          ctx.fillRect(x+(k-6)*w*.014,y+Math.sin(k*i)*.019*h,.071*w,.048*h)
+        }
+      }
+    }
     if(info.rain){
       const count=Math.round(90*info.rain),wind=current==='storm'?15:8
       for(let i=0;i<count;i++){
@@ -27,5 +36,5 @@ export function createWeather(canvas,onChange=()=>{},onThunder=()=>{}){
     if(flash>0){ctx.fillStyle=`rgba(224,239,242,${flash*.9})`;ctx.fillRect(0,0,w,h)}
     canvas.dataset.mode=current
   }
-  return{step,render,setMode(value){if(value!=='auto'&&!WEATHER[value])return false;mode=value;select(value==='auto'?'clear':value);return true},get state(){return{mode,current,name:WEATHER[current].name,elapsed,phase,frames,flash}}}
+  return{step,render,load(d){if(!d)return;mode=d.mode;select(d.current);({elapsed,phase,frames,flash}=d);thunder=d.thunder??8},setMode(value){if(value!=='auto'&&!WEATHER[value])return false;mode=value;select(value==='auto'?'clear':value);return true},get state(){return{mode,current,name:WEATHER[current].name,elapsed,phase,frames,flash,thunder}}}
 }

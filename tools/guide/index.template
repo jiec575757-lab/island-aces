@@ -133,7 +133,7 @@ function render(){
  list.classList.toggle('catalog',group==='总览'&&!q&&!marked)
  if(list.classList.contains('catalog')){
    $('#intro').textContent='按分类浏览　·　点击分类查看三视图、数值、关联条目和声音'
-   const groups=[...new Set(['战役规则','可驾驶战机','基地防御','战略据点','战场支援','敌人','首领','增益','武器进化','主动技能','作战地图','声音',...cards.map(c=>c.group)])]
+   const groups=[...new Set(['战役规则','可驾驶战机','建筑升级','敌军指挥官','敌军工业','基地防御','战略据点','战场支援','敌人','首领','增益','武器进化','主动技能','作战地图','声音',...cards.map(c=>c.group)])]
    const samples={'战役规则':'T01','战略据点':'N17','基地防御':'N16','战场支援':'X02','敌人':'E01','首领':'B02','增益':'G07','声音':'F04','部队指令':'O01','机队研发':'R01'}
    for(const g of groups){
      const rows=cards.filter(c=>c.group===g)

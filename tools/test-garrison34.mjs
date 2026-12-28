@@ -27,7 +27,7 @@ function world(){
  assert(f.buy('cruiser'));assert(!f.buy('cruiser'));assert(f.buy('grid'));assert(f.buy('cruiser'));assert(!f.buy('frigate'))
  const paid=s.coins
  assert(f.retire('cruiser'));assert.equal(s.coins,paid+107);assert(f.buy('frigate'));assert.equal(s.powerUsed,97)
- assert(!f.retire('grid'));assert(f.retire('samBlue'));assert(f.buy('flak'))
+ assert(f.retire('grid'));assert.equal(s.powerMax,100);assert(f.retire('samBlue'));assert(f.buy('flak'))
  const a=f.extra.find(a=>a.type==='frigate')
  a.dead=true;f.release(a);f.release(a);assert.equal(s.powerUsed,72);assert(f.buy('frigate'))
 }

@@ -1,6 +1,6 @@
-import {auxiliary} from './auxiliary.js?v=3.8.2'
+import {auxiliary} from './auxiliary.js?v=4.0.0'
 import {refit} from './refit.js'
-import { decodeJet, JET_W, JET_L, JET_PALETTE } from './jet-model.js?v=3.8.2'
+import { decodeJet, JET_W, JET_L, JET_PALETTE } from './jet-model.js?v=4.0.0'
 
 // Solid voxel volumes, using the original fighter's stepped forms and palette.
 const G=[91,99,111],D=[45,52,62],L=[153,163,174],O=[235,91,31],C=[40,172,187],K=[24,30,39],Y=[229,184,92]

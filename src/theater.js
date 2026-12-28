@@ -8,7 +8,7 @@ export const assets=[
  ['aegis','护盾发生器','unit',235,40,1,'每 35 秒保护基地与设施 6 秒。'],
  ['swarmBay','蜂群中心','air',155,18,2,'每 30 秒放飞 3 架无人机，最多 4 架 / 级。'],
  ['airshop','航空维修中心','air',115,12,2,'基地 360 米内的返航飞机每秒修复 3 点 / 级。'],
- ['yard','造船厂','navy',155,20,2,'每 65 秒下水一艘护卫舰，每级保有 1 艘。'],
+ ['yard','造船厂','navy',155,20,3,'每 65 秒下水一艘护卫舰，每级保有 1 艘。'],
  ['dock','重型船坞','navy',250,30,2,'每 95 秒建造驱逐舰，二级追加重型战舰。'],
  ['subBay','潜艇基地','navy',195,18,2,'每 80 秒生产潜艇，每级保有 1 艘，远距发射鱼雷。'],
  ['admiral','海军指挥部','navy',135,12,1,'解锁舰队远征指令，舰艇火力提高 15%。'],
@@ -67,7 +67,7 @@ export function coordinate(s,home,targets,emit){
  return (group,id,point)=>{
    if(!orders[id]||!['air','navy','both'].includes(group)||s.over)return false
    if(id==='push'&&!s.found||['zone','focus'].includes(id)&&!point)return false
-   if(group==='navy'&&!s.infrastructure.admiral&&!['hold','back'].includes(id))return false
+   if(group==='navy'&&!s.infrastructure.admiral&&!(s.pilot?.rank>=8)&&!['hold','back'].includes(id))return false
    let target=null
    if(id==='focus'){
      target=targets().filter(v=>v.hostile&&!v.dead&&!v.submerged&&(v.type!=='hq'||s.found)&&(!v.masked||v.targetId&&s.found||s.sensors.some(q=>range(q,v)<q.radius))&&range(v,point)<480).sort((a,b)=>range(point,a)-range(point,b))[0]
@@ -75,7 +75,7 @@ export function coordinate(s,home,targets,emit){
    }
    for(const g of ['air','navy']){
      if(group!=='both'&&group!==g)continue
-     if(g==='navy'&&!s.infrastructure.admiral&&!['hold','back'].includes(id))continue
+     if(g==='navy'&&!s.infrastructure.admiral&&!(s.pilot?.rank>=8)&&!['hold','back'].includes(id))continue
      s.orders[g]={id,explicit:true,point:point&&{x:point.x,y:point.y},target}
    }
    emit('support',{text:'指令 · '+orders[id]})

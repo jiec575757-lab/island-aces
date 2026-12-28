@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#2468b4">
   <meta name="description" content="像素切片战机，海岛自由飞行、三视角切换与空战。全部素材和代码在本地运行。">
-  <title>海岛飞行队 · ISLAND ACES · 八大战区 3.8.2</title>
+  <title>海岛飞行队 · ISLAND ACES · 八大战区 4.0.0</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f0580e' d='M15 2h2v11l12 8v4l-12-4v6l4 3H11l4-3v-6L3 25v-4l12-8z'/%3E%3C/svg%3E">
   <link rel="preload" href="assets/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2?v=1.6.3" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/fusion-pixel-12px-proportional-latin.otf.woff2?v=1.6.3" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=1.6.3">
-  <link rel="stylesheet" href="flight-ui.css?v=3.8.2">
+  <link rel="stylesheet" href="flight-ui.css?v=4.0.0">
 </head>
 <body>
   <main id="flight" tabindex="0" aria-label="海岛飞行队游戏区域">
@@ -52,7 +52,7 @@
     <canvas id="finale" width="512" height="288" hidden></canvas>
     <section class="ui" id="command-post" hidden aria-label="战区指挥">
       <div class="post-sheet">
-        <header><button id="nav-map">战区地图 M</button><button id="nav-store">基地建设 B</button><span id="funds"></span><button id="post-close">继续飞行 ×</button></header>
+        <header><button id="nav-map">战区地图 M</button><button id="nav-store">基地建设 B</button><button id="layout-open">基地布局</button><span id="funds"></span><button id="post-close">继续飞行 ×</button></header>
         <div id="overview">
           <canvas id="chart" width="512" height="512" aria-label="点击设置航点"></canvas>
           <article><small id="sector"></small><h2 id="defense-info"></h2>
@@ -60,7 +60,7 @@
             <strong id="chart-note"></strong>
             <p>▲ 本机　<span>■ 我方</span>　<em>■ 敌方</em>　◆ 航点</p>
             <p>点击地图设置航点，黄标为中立据点。在 260 米内累计停留 3 秒占领。</p>
-            <div id="map-command"><div id="army"></div><div id="tactics"></div><small id="order-info" role="status"></small></div>
+            <p id="war-info"></p><div id="map-command"><div id="army"></div><div id="tactics"></div><small id="order-info" role="status"></small></div>
             <div><button id="chart-base">导航回防</button> <button id="chart-enemy">导航敌营</button></div>
           </article>
         </div>
@@ -72,7 +72,7 @@
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="brief-title">
         <header><strong id="brief-title"></strong><div id="section-nav"></div><span id="brief-count"></span><button id="brief-back" aria-label="关闭">✕</button></header>
         <div id="brief-body"><div id="roster"></div><aside id="brief-detail"></aside></div>
-        <footer><label id="brief-trial"><input type="checkbox" id="try-all">全部试驾</label>
+        <footer><label id="brief-trial"><input type="checkbox" id="try-all">自由选图与试驾</label>
         <select id="brief-difficulty" aria-label="难度"><option value="easy">轻松</option><option value="normal">标准</option><option value="hard">挑战</option></select>
         <button id="trial-kit" hidden></button><span id="brief-summary"></span><button id="brief-go"></button></footer>
       </div>
@@ -87,10 +87,10 @@
     </div>
     <div class="ui shortcut-note" id="shortcut-note">H 隐藏界面</div>
     <div class="ui dialog-shade" id="pause-screen" hidden>
-      <section class="dialog"><small>FLIGHT PAUSED</small><h1>飞行已暂停</h1><p>准备好后，继续飞越群岛。</p><button id="resume" class="accent">继续飞行 <span>P</span></button><button id="pause-settings">飞行设置</button><button id="pause-home">结束出击，返回主页</button></section>
+      <section class="dialog"><small>FLIGHT PAUSED</small><h1>飞行已暂停</h1><p>准备好后，继续飞越群岛。</p><button id="resume" class="accent">继续飞行 <span>P</span></button><button id="pause-settings">飞行设置</button><button id="pause-home">保存战局，返回主页</button></section>
     </div>
     <div class="ui dialog-shade" id="result-screen" hidden>
-      <section class="dialog result"><small>SORTIE COMPLETE</small><h1>本次出击结束</h1><div class="result-score" id="final-score">000000</div><div id="debrief"></div><details id="breakdown"><summary>查看详情</summary><p id="final-detail"></p><div></div></details><p id="earned"></p><button id="result-home">机队研发 / 主界面</button><button id="ad-revive" class="accent" hidden>看广告复活 · 50% 生命</button><p id="ad-revive-note" role="status" hidden>完整观看可复活，本局限一次</p><button id="restart" class="accent">再次出击 <span>Enter</span></button><button id="free-flight">返回自由飞行</button></section>
+      <section class="dialog result"><small>SORTIE COMPLETE</small><h1>本次出击结束</h1><div class="result-score" id="final-score">000000</div><div id="debrief"></div><details id="breakdown"><summary>查看详情</summary><p id="final-detail"></p><div></div></details><p id="earned"></p><p id="merit"></p><button id="watch" hidden>死亡回放</button><button id="result-home">机队研发 / 主界面</button><button id="ad-revive" class="accent" hidden>看广告复活 · 50% 生命</button><p id="ad-revive-note" role="status" hidden>完整观看可复活，本局限一次</p><button id="restart" class="accent">再次出击 <span>Enter</span></button><button id="free-flight">返回自由飞行</button></section>
     </div>
     <div class="ui dialog-shade" id="privacy-screen" hidden>
       <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="privacy-title"><h1 id="privacy-title">隐私与客服</h1><p>研发点、机库记录、最高分和设置保存在本机。TapTap 版可自愿观看激励视频，每局复活一次。广告服务按平台隐私规则处理所需设备、网络与播放信息。你可以直接重新出击。</p><p>客服与隐私联系：<a href="mailto:1873908397@qq.com">1873908397@qq.com</a></p><p><a href="privacy.html" target="_blank" rel="noopener">阅读完整隐私政策</a></p><button id="privacy-close" class="accent">返回游戏</button></section>
@@ -143,22 +143,22 @@
           <label class="check"><input data-param="trails" type="checkbox">翼尖凝结尾迹</label><label class="check"><input data-param="shadow" type="checkbox">飞机投影</label>
         </fieldset>
         <fieldset><legend>音乐与声音</legend><label class="check"><input id="music" type="checkbox" checked>芯片背景音乐</label><label class="check"><input id="sound" type="checkbox" checked>引擎、武器与天气音效</label><label>主音量 <output id="volume-label">35%</output><input id="volume" type="range" min="0" max="100" value="35" step="5"></label></fieldset>
-        <section class="controls-help"><h3>双基地攻防</h3><p>每局从己方机场后方出发。M 查看战区、标记航点，进入 260 米据点圈占领，玩家需 3 秒、部队需 5 秒。双方在场暂停，先消除对方控制再占领。派友军区域巡逻可以守点。B 部署守军、扩建供电、组建空军。守军击杀获得一半金币，炮位和泊位共用，撤编返还半价。击退五个来袭单位并完成一次建设可获得 60 金币。维修站附近按 F 停机，升级购买与建设共用金币。满 8 分钟后，按 B 进入战场支援。先按 M 标记炮击坐标，也可以呼叫援军或紧急维修。建设页可查看本局投资与收益。第 8 分钟获得敌营搜索区。追踪来袭方向或电讯提示寻找敌营。保护己方基地，摧毁敌方指挥中心。局内 3 级解锁主动技能，技能增幅器最多 3 级。</p><p>地图边长 8192 米，左上全图固定北向。暗区未侦察，已探明地形会保留。圈内显示探测到的实时单位，紫点为电子干扰产生的可疑信号。靠近边界会预警，触边后向地图内转向即可离开。</p><h3>空战提示</h3><p>普通敌机的基准搜索半径为 1120 米，突袭机为 800 米。发现后会脱离巡逻圈追击。主动规避或借地形脱离视线。</p><p>红色箭头指向来袭导弹，越近警报越急。机翼受损降低转向，引擎受损减速，机炮受损降低射速，约 8 秒自动修复。装备随选卡装上机身。</p><p>G 打开机库或战术面板，T 切换目标。摧毁总基地或击败共用血量的首领即可获胜。金箭头指向基地，增援倒计时结束后敌人从跑道起飞。已有敌人不会消失。追踪显示正在追击你的敌机数，LOCK 表示被锁定。维修站附近和已占领的中立机场可快速装填导弹，按 F 停机修复，再按 F 起飞。</p><p>按 V 或点击僚机按钮切换跟随、防御、自由攻击。防御时僚机优先拦截导弹。机炮过热会自动停火冷却。俯视模式固定在 110 米，急转仍会减速。追尾与驾驶舱模式能爬升和俯冲，高空观察更远，低空可借山体遮挡。海雾缩小探测范围，雷雨和电子战会使雷达短暂失联。</p><h3>操作手册</h3><p>俯视下战机持续前飞，用鼠标、A / D 或左右方向键转向，松手后沿机头方向飞行。W / S 和上下方向键不改变高度。<br>空战默认北向俯视，自动开火<br>按住右键 / Shift 加速，E 音爆冲刺，Q 主动技能。<br>左键点射导弹或按住瞄准，松开发射。每 0.4 秒多锁定一个目标，最多三个。弹仓四枚，每 4 秒装填一枚。手柄 X 或触屏导弹键也可使用。<br>冲刺持续 0.5 秒，冷却 5 秒，仍会受伤。<br>　空格切换视角<br>C 切换空战　P 暂停　F 维修区停机，其他区域全屏　H 隐藏界面</p><p>手机：横屏游玩，左下轮盘摇杆左右转向，俯视时前后推杆不改变高度。追尾与驾驶舱下后拉爬升，前推下降，斜向可组合转弯与升降；按住右侧加速。右上角可开关倾斜转向，摇杆操作时优先使用摇杆；手柄左摇杆飞行、RT 加速、B 冲刺。</p><p>Q 键、手柄 A 或点技能按钮释放主动技能。机队研发可提升基础 60 发弹药与每秒 3 发的补弹量。敌人进入约 450 米、机头左右各约 25° 时自动开火，雷达被动可扩大射程和角度，无目标停火补弹。撞普通敌机扣最大生命的 30%，敌机解体。撞舰艇、基地或首领直接坠毁，护盾和冲刺无法抵消碰撞。俯视时转向避撞，其他视角也可改变高度。击败敌人获得经验，升级三选一，可点重置图标或按 R，每级最多重置两次，可按 Esc 跳过，战术改装每种限购一次。死亡后本局重置。生命不高于一半时，应急装甲会自动生效。</p></section>
+        <section class="controls-help"><h3>双基地攻防</h3><p>每局从己方机场后方出发。M 查看战区、标记航点，进入 260 米据点圈占领，玩家需 3 秒、部队需 5 秒。双方在场暂停，先消除对方控制再占领。派友军区域巡逻可以守点。B 部署守军、扩建供电、组建空军。守军击杀获得一半金币，炮位和泊位共用，撤编返还半价。击退五个来袭单位并完成一次建设可获得 60 金币。维修站附近按 F 停机，升级购买与建设共用金币。开局即可按 B 进入战场支援。先按 M 标记炮击坐标，也可以呼叫援军或紧急维修。建设页可查看本局投资与收益。第 8 分钟获得敌营搜索区。追踪来袭方向或电讯提示寻找敌营。保护己方基地，摧毁敌方指挥中心。局内 3 级解锁主动技能，技能增幅器最多 3 级。</p><p>地图边长 8192 米，左上全图固定北向。暗区未侦察，已探明地形会保留。圈内显示探测到的实时单位，紫点为电子干扰产生的可疑信号。靠近边界会预警，触边后向地图内转向即可离开。</p><h3>空战提示</h3><p>普通敌机的基准搜索半径为 1120 米，突袭机为 800 米。发现后会脱离巡逻圈追击。主动规避或借地形脱离视线。</p><p>红色箭头指向来袭导弹，越近警报越急。机翼受损降低转向，引擎受损减速，机炮受损降低射速，约 8 秒自动修复。装备随选卡装上机身。</p><p>G 打开机库或战术面板，T 切换目标。摧毁总基地或击败共用血量的首领即可获胜。金箭头指向基地，增援倒计时结束后敌人从跑道起飞。已有敌人不会消失。追踪显示正在追击你的敌机数，LOCK 表示被锁定。维修站附近和已占领的中立机场可快速装填导弹，按 F 停机修复，再按 F 起飞。</p><p>按 V 或点击僚机按钮切换跟随、防御、自由攻击。防御时僚机优先拦截导弹。机炮过热会自动停火冷却。俯视模式固定在 110 米，急转仍会减速。追尾与驾驶舱模式能爬升和俯冲，高空观察更远，低空可借山体遮挡。海雾缩小探测范围，雷雨和电子战会使雷达短暂失联。</p><h3>操作手册</h3><p>俯视下战机持续前飞，用鼠标、A / D 或左右方向键转向，松手后沿机头方向飞行。W / S 和上下方向键不改变高度。<br>空战默认北向俯视，自动开火<br>按住右键 / Shift 加速，E 音爆冲刺，Q 主动技能。<br>左键点射导弹或按住瞄准，松开发射。每 0.4 秒多锁定一个目标，最多三个。弹仓四枚，每 4 秒装填一枚。手柄 X 或触屏导弹键也可使用。<br>冲刺持续 0.5 秒，冷却 5 秒，仍会受伤。<br>　空格切换视角<br>C 切换空战　P 暂停　F 维修区停机，其他区域全屏　H 隐藏界面</p><p>手机：横屏游玩，左下轮盘摇杆左右转向，俯视时前后推杆不改变高度。追尾与驾驶舱下后拉爬升，前推下降，斜向可组合转弯与升降；按住右侧加速。右上角可开关倾斜转向，摇杆操作时优先使用摇杆；手柄左摇杆飞行、RT 加速、B 冲刺。</p><p>Q 键、手柄 A 或点技能按钮释放主动技能。机队研发可提升基础 60 发弹药与每秒 3 发的补弹量。敌人进入约 450 米、机头左右各约 25° 时自动开火，雷达被动可扩大射程和角度，无目标停火补弹。撞普通敌机扣最大生命的 30%，敌机解体。撞舰艇、基地或首领直接坠毁，护盾和冲刺无法抵消碰撞。俯视时转向避撞，其他视角也可改变高度。击败敌人获得经验，升级三选一，可点重置图标或按 R，每级最多重置两次，可按 Esc 跳过，战术改装每种限购一次。死亡后本局重置。生命不高于一半时，应急装甲会自动生效。</p></section>
         <div class="panel-links"><a href="海岛飞行队·素材库.html" target="_blank" rel="noopener">素材库与原版对照 ↗</a><a href="models.html" target="_blank" rel="noopener">模型与切片素材 ↗</a><a href="肉鸽玩法说明.md" target="_blank" rel="noopener">肉鸽玩法说明 ↗</a><a href="制作说明.md" target="_blank" rel="noopener">源码与制作工具说明 ↗</a></div>
         <small class="provenance">飞行场景基于 UI8 Forge 公开分享 fighter，保留来源记录。空战与本地界面为本项目扩展。</small>
       </div>
-      <footer class="panel-footer"><span id="performance">准备飞行</span><button id="privacy-open">隐私与客服</button><button id="reset-settings">恢复原版参数</button></footer>
+      <footer class="panel-footer"><span id="performance">准备飞行</span><button id="key-open">按键与画质</button><button id="privacy-open">隐私与客服</button><button id="reset-settings">恢复原版参数</button></footer>
     </aside>
     <section id="home" class="ui" hidden aria-label="主菜单">
       <header><div class="wing-logo"><svg viewBox="0 0 78 32" width="64" height="28" fill="currentColor" aria-hidden="true"><path d="M0 5h27l4 6H6zm9 9h23l3 5H15zm10 8h16l-2 5h-9zM78 5H51l-4 6h25zm-9 9H46l-3 5h20zM59 22H43l2 5h9zM39 0l7 12-7 20-7-20z"/></svg> ISLAND ACES</div>
-        <div class="bank"><span id="home-wins"></span><button id="wallet">◆ <strong id="credits"></strong> 研发点</button></div></header>
+        <div class="bank"><button id="manual-open">飞行手册</button><button id="career-open">世界战役</button><span id="home-wins"></span><button id="wallet">◆ <strong id="credits"></strong> 研发点</button></div></header>
       <div id="lobby">
         <div class="dispatch">
-          <div class="eyebrow">群岛战役　 /　 03.70</div>
+          <div class="eyebrow">群岛战役　 /　 04.00</div>
           <h1>海岛<span>飞行队</span></h1>
           <div class="zone-line" id="mission"></div>
           <div class="actions">
-            <button id="home-launch">立即出击 <kbd>C　▶</kbd></button>
+            <button id="continue-run" hidden>继续战局　▶</button><button id="home-launch">立即出击 <kbd>C　▶</kbd></button>
             <button id="home-hangar">战机与战区 <kbd>G　›</kbd></button>
             <button id="home-research">机队研发 <kbd id="lab-count"></kbd></button>
             <div><button id="home-free">自由飞行</button><button id="home-settings">游戏设置</button></div>
@@ -177,10 +177,10 @@
         <div id="earn">完成战斗获得研发点，按击破数、核心损伤、战斗时长和胜利结算。中途退出不结算。</div>
         <div id="lab-notice" role="status"></div>
       </div>
-      <footer><span id="save-notice">进度保存在本机</span><span>V3.8.2　 /　 海岛飞行队</span></footer>
+      <footer><span id="save-notice">进度保存在本机</span><span>V4.0　 /　 海岛飞行队</span></footer>
     </section>
     <div id="boot" role="status"><span class="boot-plane">✦</span><strong>ISLAND ACES</strong><small>正在生成海岛与云层…</small></div>
   </main>
-  <script type="module" src="src/app.js?v=3.8.2"></script>
+  <script type="module" src="src/app.js?v=4.0.0"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import {planes,regions} from './campaign.js'
 import {skills} from './specials.js'
 import {labs,costs,limit,bonuses} from './career.js'
-import {drawHero,drawStudy,drawUpgrade} from './upgrade-preview.js?v=3.8.2'
+import {drawHero,drawStudy,drawUpgrade} from './upgrade-preview.js?v=4.0.0'
 const $=id=>document.getElementById(id)
 export function command({account,bay,fly,settings,launch}){
  const home=$('home'),lab=$('research'),root=$('flight')
@@ -9,14 +9,18 @@ export function command({account,bay,fly,settings,launch}){
  let selected='',drawn=0
  function refresh(){
    const plane=planes[bay.plane],skill=skills[plane.id],mods=bonuses(account.ranks)
-   $('home-wins').textContent='战区 '+bay.wins+' / 8'
+   $('home-wins').textContent='已胜 '+bay.wins+' / 8'
    $('credits').textContent=account.points
    $('lab-count').textContent=account.used+' / '+limit+'　›'
    $('save-notice').textContent=account.saved?'●　进度保存在本机':'存储不可用，本次研发无法持久保存'
-   $('mission').textContent=regions[bay.map].name+'　/　'+$('difficulty').selectedOptions[0].text+'　/　'+(bay.kit?'试装 · '+bay.kit.name:bay.trial?'全部试驾':'已解锁机队')
+   $('mission').textContent=regions[bay.map].name+'　/　'+$('difficulty').selectedOptions[0].text+'　/　'+(bay.kit?'试装 · '+bay.kit.name:bay.trial?'自由选图':'战役出击')
    $('spec').innerHTML='<b>'+plane.code+'　'+plane.name+'</b><small>'+plane.role+'　 /　 '+Math.round(plane.hp*mods.hull)+' HP　 /　 '+(60+mods.ammo)+' 发</small>'
    $('special-name').textContent='Lv.3　Q　'+skill.name+'　·　'+Number((skill.cd*mods.charge).toFixed(2))+' 秒冷却'
    $('special-tip').textContent=skill.detail
+   if(bay.pilot().alt&&bay.pilot().level>=10){
+     $('special-name').textContent='Lv.3　Q　折跃屏障'
+     $('special-tip').textContent='短暂免伤，压制周围 210 米内敌军。'
+   }
    drawStudy($('special-view'),skill.model,skill.model)
    drawHero($('featured'),plane.id)
    if(!lab.hidden)paintLab()

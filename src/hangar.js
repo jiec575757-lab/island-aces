@@ -1,21 +1,41 @@
 import {skills} from './specials.js'
 import {planes,regions,evolutions,facilities} from './campaign.js'
-import {upgradeById} from './upgrades.js?v=3.8.2'
-import {drawStudy} from './upgrade-preview.js?v=3.8.2'
+import {upgradeById} from './upgrades.js?v=4.0.0'
+import {drawStudy} from './upgrade-preview.js?v=4.0.0'
 const $=id=>document.getElementById(id)
 export function hangar(combat,start,clear){
  const modal=$('briefing'),grid=$('roster'),detail=$('brief-detail'),nav=$('section-nav')
- let kit=null,plane=0,map=0,trial=true,badges=new Set([0]),wins=new Set(),tab=0,selection=0
+ let kit=null,plane=0,map=0,trial=false,badges=new Set([0]),wins=new Set(),tab=0,selection=0
  try{
    const a=JSON.parse(localStorage.getItem('island-aces-28'))
    if(a){badges=new Set([0,...a.badges]);wins=new Set(a.wins);trial=a.trial!==false;plane=planes[a.plane]?.id||0;map=regions[a.map]?.id||0}
  }catch{}
- const persist=()=>{try{localStorage.setItem('island-aces-28',JSON.stringify({plane,map,trial,badges:[...badges],wins:[...wins]}))}catch{}}
+ let officer={xp:0,sorties:0,mastery:Array(8).fill(0),zones:[0],alt:[],last:''}
+ try{Object.assign(officer,JSON.parse(localStorage.getItem('aces-officer-4'))||{})}catch{}
+ for(const i of wins)if(!officer.zones.includes(i))officer.zones.push(i)
+ if(!trial&&!officer.zones.includes(map))map=0
+ const rank=()=>Math.min(8,Math.floor(Math.sqrt(officer.xp/120)))
+ const skill=i=>Math.min(30,1+Math.floor(officer.mastery[i]/100))
+ const persist=()=>{try{localStorage.setItem('aces-officer-4',JSON.stringify(officer));localStorage.setItem('island-aces-28',JSON.stringify({plane,map,trial,badges:[...badges],wins:[...wins]}))}catch{}}
  if(!trial&&!badges.has(plane))plane=0
  function record(id){
-   const n=['','fast','aa','silo','stealth','ammo','sensor','win'].indexOf(id)
-   if(id==='win')wins.add(map)
-   if(n>0){let fresh=!badges.has(n);badges.add(n);persist();return fresh?planes[n].name:''}
+   if(!id?.token)return ''
+   const s=id,repeat=s.token===officer.last
+   if(repeat&&(!s.won||officer.wonLast))return ''
+   officer.last=s.token;officer.wonLast=s.won
+   if(!repeat)officer.sorties++
+   const points=(repeat?0:50+Math.min(150,s.kills*3))+(s.won?130:0)
+   officer.xp+=points;officer.mastery[s.plane]+=points
+   let msg='功勋 +'+points+'　'+planes[s.plane].name+' Lv.'+skill(s.plane)
+   const next=planes.find(p=>!badges.has(p.id))
+   if(next&&!repeat){badges.add(next.id);msg+='　解锁 '+next.name}
+   if(s.won){
+     wins.add(s.region)
+     const routes=[[1,2],[4],[3],[5],[5],[6],[7],[]]
+     const z=[...routes[s.region],0,1,2,4,3,5,6,7].find(i=>!officer.zones.includes(i)&&(i!==5||officer.zones.includes(3)&&officer.zones.includes(4))&&(i<6||officer.zones.includes(i-1)))
+     if(z!==undefined){officer.zones.push(z);msg+='　开放 '+regions[z].name}
+   }
+   persist();return msg
  }
  function close(){
    modal.hidden=true;clear();$('flight').focus({preventScroll:true})
@@ -40,8 +60,8 @@ export function hangar(combat,start,clear){
    }
    let options
    if(tab===0)options=planes.map(a=>({label:a.name,sub:a.role,code:a.code,model:a.id,status:badges.has(a.id)?'已解锁':trial?'试驾':'锁定',
-     info:a.perk+'　/　Lv.3 Q '+skills[a.id].name+' · '+skills[a.id].detail,meta:'HP '+a.hp+'　航速 '+Math.round(a.speed*100)+'%',detail:'解锁条件　'+a.unlock}))
-   if(tab===1)options=regions.map(a=>({label:a.name,sub:a.boss,code:'ZONE 0'+(a.id+1),status:wins.has(a.id)?'已征服':'',model:'boss'+a.id,
+     info:a.perk+'　/　Lv.3 Q '+skills[a.id].name+' · '+skills[a.id].detail,meta:'HP '+a.hp+'　航速 '+Math.round(a.speed*100)+'%',detail:'完成一局解锁下一架战机 · 熟练度 Lv.'+skill(a.id)}))
+   if(tab===1)options=regions.map(a=>({label:a.name,sub:a.boss,code:'ZONE 0'+(a.id+1),status:wins.has(a.id)?'已征服':officer.zones.includes(a.id)?'已开放':trial?'自由选图':'胜利解锁',model:'boss'+a.id,
     info:a.climate,meta:a.boss,detail:a.attack,color:a.water}))
    if(tab===2)options=evolutions.map((e,i)=>({label:e.name,sub:e.style+'流',code:'EVO 0'+(i+1),status:active?(s.evolved.includes(e.key)?'已进化':(s.ranks[e.a]?1:0)+(s.ranks[e.b]?1:0)+' / 2'):'',model:plane,evo:e,info:e.desc,
     meta:upgradeById[e.a].name+' ＋ '+upgradeById[e.b].name,detail:'两件装备各获得 1 级即自动进化。受干扰时组合暂时失效。'}))
@@ -51,7 +71,7 @@ export function hangar(combat,start,clear){
      const f=facilities.find(o=>o.key===a.targetId)
      options.push({label:f?.name||(a.type==='hq'?'主指挥中心':a.name),sub:a.dead?'已摧毁':Math.ceil(a.hp)+' / '+a.maxHp,model:a.model,id:a.targetId,dead:a.dead,
       status:s.target===a.targetId?'当前目标':'',code:a.type==='boss'?'BOSS':a.targetId.toUpperCase(),meta:a.dead?'已失去功能':'耐久 '+Math.ceil(a.hp)+' / '+a.maxHp,
-      info:f?.desc||'指挥中心与首领共享核心生命。任意一方耗尽血量即胜利。',detail:'金箭头引导接近，青色标记为选定目标。可按 T 快速切换。'})
+      info:a.result||f?.desc||'指挥中心与首领共享核心生命。任意一方耗尽血量即胜利。',detail:'金箭头引导接近，青色标记为选定目标。可按 T 快速切换。'})
     }
     selection=Math.max(0,options.findIndex(a=>a.id===s.target))
    }
@@ -60,7 +80,7 @@ export function hangar(combat,start,clear){
    function pick(i){
     const a=options[i];selection=i
     if(tab===0&&(trial||badges.has(i)))plane=i
-    if(tab===1)map=i
+    if(tab===1&&(trial||officer.zones.includes(i)))map=i
     if(tab===3&&!a.dead)combat.focus(a.id)
     persist()
     $('brief-summary').textContent=planes[plane].code+' '+planes[plane].name+'  /  '+regions[map].name
@@ -75,7 +95,7 @@ export function hangar(combat,start,clear){
       b.classList.toggle('chosen',j===i)
       if(tab===3)b.querySelector('i').textContent=options[j].id===combat.state.target?'当前目标':''
     }
-    $('brief-go').disabled=tab===0&&!trial&&!badges.has(i)
+    $('brief-go').disabled=!trial&&(tab===0&&!badges.has(i)||tab===1&&!officer.zones.includes(i))
     $('brief-go').textContent=active?'继续作战 ▶':tab===0?'选择地图 →':'立即出击 ▶'
    }
    grid.replaceChildren()
@@ -94,7 +114,7 @@ export function hangar(combat,start,clear){
  }
  $('brief-go').onclick=()=>{if(combat.state.active){close();return}if(tab===0){show(1);return}close();start()}
  $('brief-back').onclick=close
- $('try-all').onchange=e=>{trial=e.target.checked;if(!trial)kit=null;if(!trial&&!badges.has(plane))plane=0;persist();show(0)}
+ $('try-all').onchange=e=>{trial=e.target.checked;if(!trial){kit=null;if(!officer.zones.includes(map))map=0}if(!trial&&!badges.has(plane))plane=0;persist();show(0)}
  $('brief-difficulty').onchange=e=>{$('difficulty').value=e.target.value;$('difficulty').dispatchEvent(new Event('change'))}
  function cycle(){
    const s=combat.state
@@ -106,5 +126,8 @@ export function hangar(combat,start,clear){
    do{plane=(plane+step+planes.length)%planes.length}while(!trial&&!badges.has(plane))
    persist()
  }
- return {cyclePlane,get wins(){return wins.size},get trial(){return trial},open:()=>show(combat.state.active?3:0),close,record,cycle,get kit(){return kit},get plane(){return plane},get map(){return map},get shown(){return !modal.hidden}}
+ return {openMap:()=>show(1),officer,skill,rank,pilot(){return {level:skill(plane),alt:officer.alt.includes(plane),rank:rank()}},
+ setAlt(){officer.alt=officer.alt.includes(plane)?officer.alt.filter(i=>i!==plane):[...officer.alt,plane];persist()},
+ selectZone(i,free=false){trial=free;map=i;if(!trial){kit=null;if(!badges.has(plane))plane=0}persist()},
+ cleared:i=>wins.has(i),cyclePlane,get wins(){return wins.size},get trial(){return trial},open:()=>show(combat.state.active?3:0),close,record,cycle,get kit(){return kit},get plane(){return plane},get map(){return map},get shown(){return !modal.hidden}}
 }

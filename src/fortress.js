@@ -3,9 +3,9 @@ import {blueFleet} from './blue-fleet.js'
 import {specialModel} from './special-models.js'
 import {coastModel} from './coast.js'
 import {HQ_SCALE,BOSS_SCALE} from './battle-scale.js'
-import {terrainProp} from './auxiliary.js?v=3.8.2'
+import {terrainProp} from './auxiliary.js?v=4.0.0'
 import {fitBuilding} from './airfield-detail.js'
-import {UNIT_MODELS} from './unit-models.js?v=3.8.2'
+import {UNIT_MODELS} from './unit-models.js?v=4.0.0'
 import {capitalShip,capitalScale} from './capital-ships.js'
 const D=[44,51,64],K=[21,28,39],G=[89,102,115],L=[161,178,183],Y=[255,191,70],O=[239,76,32],T=[66,217,213],W=[225,225,198]
 export const structures={},sizes={}

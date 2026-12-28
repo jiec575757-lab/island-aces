@@ -1,12 +1,13 @@
-import {structures} from './fortress.js?v=3.8.2'
-import {planeVoxels} from './arsenal.js?v=3.8.2'
+import {assemble} from './foundry.js'
+import {structures} from './fortress.js?v=4.0.0'
+import {planeVoxels} from './arsenal.js?v=4.0.0'
 export function drawStudy(canvas,key,id,progress,view='iso'){
   if(!meshes.has(key))meshes.set(key,buildVoxelMesh(typeof id==='number'?planeVoxels(id,progress):structures[id]||UNIT_MODELS[id]))
   present(canvas,meshes.get(key),view,typeof id==='string'?212:32,key,.67)
 }
-import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js?v=3.8.2'
-import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
-import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
+import { upgradeVoxels, UPGRADE_PARTS } from './upgrade-models.js?v=4.0.0'
+import { UNIT_MODELS } from './unit-models.js?v=4.0.0'
+import { buildVoxelMesh } from './voxel-mesh.js?v=4.0.0'
 import { drawVoxelMesh } from './voxel-renderer.js'
 
 const meshes=new Map()
@@ -19,6 +20,11 @@ const bases={
 export function drawUpgrade(canvas,id,view='iso',angle=angles[id]??33){
   if(!meshes.has(id))meshes.set(id,buildVoxelMesh(upgradeVoxels(id)))
   present(canvas,meshes.get(id),view,angle,UPGRADE_PARTS[id],['wingman','drone','cloak','missile'].includes(id)?.72:.46)
+}
+export function drawBuilding(canvas,id,tier=1,top=false,badge=0){
+ const key='tier-'+id+'-'+tier+'-'+badge
+ if(!meshes.has(key))meshes.set(key,buildVoxelMesh(assemble(id,structures[id]||UNIT_MODELS[id],tier,0,badge)))
+ present(canvas,meshes.get(key),top?'top':'iso',33,id,.64)
 }
 export function drawContact(canvas,id,name){
   const key='unit-'+id

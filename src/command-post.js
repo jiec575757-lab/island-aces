@@ -1,12 +1,14 @@
+import {planner} from './planner.js'
 import {controlLabel} from './capture.js'
 import {orders} from './theater.js'
 import {size} from './front.js'
 import {drawMap,gridName} from './navigation.js'
-import {drawStudy} from './upgrade-preview.js'
+import {drawStudy,drawBuilding} from './upgrade-preview.js'
 import {regions} from './campaign.js'
 const $=id=>document.getElementById(id)
 export function commandPost(combat,scene,clear,refresh,audio){
  const modal=$('command-post'),map=$('chart')
+ const editor=planner(combat,scene,render)
  let mode='map',tab='unit',confirmId=null
  const tabs=['unit','air','navy','tech','aid']
  let page=0,group='air'
@@ -24,7 +26,7 @@ export function commandPost(combat,scene,clear,refresh,audio){
      add(tactics,name,()=>{
        const ok=combat.order(group,id,s.route)
        tactical(combat.state)
-       $('order-info').textContent=ok?'已下令 · '+name+(group==='both'&&!s.infrastructure.admiral&&!['back','hold'].includes(id)?'（仅空军，舰队需指挥部）':''):group==='navy'&&!s.infrastructure.admiral?'远征需海军指挥部':id==='push'?'需要先发现敌营':id==='focus'?'请在地图点击可见敌方单位附近':'请先在地图选择航点'
+       $('order-info').textContent=ok?'已下令 · '+name+(group==='both'&&!s.infrastructure.admiral&&!(s.pilot?.rank>=8)&&!['back','hold'].includes(id)?'（仅空军，舰队需指挥部）':''):group==='navy'&&!s.infrastructure.admiral&&!(s.pilot?.rank>=8)?'远征需海军指挥部':id==='push'?'需要先发现敌营':id==='focus'?'请在地图点击可见敌方单位附近':'请先在地图选择航点'
      },selected,'order-'+id)
    }
    $('order-info').textContent='空军 · '+orders[s.orders.air.id]+'　舰队 · '+orders[s.orders.navy.id]
@@ -33,7 +35,7 @@ export function commandPost(combat,scene,clear,refresh,audio){
    const p=scene.telemetry,grid=gridName
    drawMap(map,scene,combat,s,false)
    $('sector').textContent=regions[s.region].name+'　/　'+grid(p)+'　·　北 ↑'
-   $('chart-note').textContent=s.route?(s.elapsed>=480?'炮击圈 210m · ':'已标记 ')+grid(s.route)+' · '+Math.round(Math.hypot(s.route.x-p.x,s.route.y-p.y))+' 米':s.found?'敌方基地已锁定 · '+grid(combat.installations[0]):s.intel?'截获敌方电讯 · 搜索黄色虚线区':'守备 · 击退 5 个来袭目标并建设一次'
+   $('chart-note').textContent=s.route?('炮击圈 210m · ')+grid(s.route)+' · '+Math.round(Math.hypot(s.route.x-p.x,s.route.y-p.y))+' 米':s.found?'敌方基地已锁定 · '+grid(combat.installations[0]):s.intel?'截获敌方电讯 · 搜索黄色虚线区':'守备 · 击退 5 个来袭目标并建设一次'
    $('chart-enemy').disabled=!s.found
    const q=s.route&&s.posts.find(a=>Math.hypot(a.x-s.route.x,a.y-s.route.y)<270)
    if(q)$('chart-note').textContent=q.name+' · '+controlLabel(q)+' '+Math.round(q.progress*100)+'%　我方占领后 · '+q.reward
@@ -76,6 +78,8 @@ export function commandPost(combat,scene,clear,refresh,audio){
    const troops=combat.defenders.filter(a=>!a.dead&&!a.ground)
    $('garrison').textContent=(s.strikeCount?'反攻机 '+s.strikeCount+'　':'')+'基地 '+Math.ceil(h.hp)+' / '+h.maxHp+'　空军 '+troops.filter(a=>!a.marine).length+'　舰艇 '+troops.filter(a=>a.marine).length+'　'+Math.ceil(s.production)+' 秒后补编'
    if(mode==='map'){
+     const w=s.war
+     $('war-info').textContent=w?'敌指挥官 · '+w.title+'　'+w.style+'　/　燃料 '+Math.floor(w.fuel)+'（+'+w.oil.toFixed(1)+'/秒）　装备 '+Math.floor(w.parts)+'（+'+w.fabrication.toFixed(1)+'/秒）　出机 '+Math.round(w.air*100)+'%　舰队 '+(w.loss.base2?'停产':Math.round(w.sea*100)+'%')+'　'+(w.coordination?'协同正常':'协同中断')+'　侦测 '+Math.round(w.vision*(s.destroyed.includes('sensor')?.65:1)*100)+'%':''
      drawStudy($('fort-preview'),'harbor','harbor');chart(s)
      $('defense-info').textContent=s.raidCount?'警报　'+s.raidCount+' 个目标进入防区':'防区安全　/　守住蓝色基地'
      return
@@ -110,7 +114,8 @@ export function commandPost(combat,scene,clear,refresh,audio){
      card.querySelector('.wing-status').textContent=status||(building?.facility?'耐久 '+Math.ceil(building.hp)+'/'+building.maxHp:'')||(g.pool?(g.pool==='pad'?'共用炮位':'共用泊位')+' · 剩余 '+g.available:g.id==='depot'&&s.baseAlert?'受击中 · 维修效率 25%':g.id==='grid'?'当前余电 '+(s.powerMax-s.powerUsed):'')
      if(aid)card.querySelector('.wing-status').textContent=g.id==='barrage'?(s.route?'目标 '+gridName(s.route)+' · '+Math.round(s.route.x)+', '+Math.round(s.route.y):'尚未标点'):g.id==='rescue'?'基地缺损 '+Math.ceil(h.maxHp-h.hp)+' · 本机 '+Math.ceil(s.maxHp-s.hp):'在役 '+troops.filter(a=>a.factory==='relief').length+' / 6'
      card.querySelector('.investment').textContent=returns(g,s)
-     drawStudy(card.firstChild,g.model||g.id,g.model||g.id)
+     if(building?.tier)drawBuilding(card.firstChild,building.model,building.tier,false,s.pilot?.rank>=2?1:0)
+     else drawStudy(card.firstChild,g.model||g.id,g.model||g.id)
      const b=card.querySelector('button')
      b.id='buy-'+g.id;b.disabled=!!g.block||g.cost>s.coins
      b.textContent=g.block||('◆ '+g.cost+(s.coins<g.cost?'　缺 '+(g.cost-s.coins):aid?'　呼叫':'　部署'))
@@ -143,11 +148,12 @@ export function commandPost(combat,scene,clear,refresh,audio){
  }
  function choose(id){
    tab=id;page=0;confirmId=null
-   $('store-note').textContent={aid:'战役满 8 分钟解锁。点 M 战区地图标记炮击位置，再回到本页呼叫。继续飞行后炮弹落地。',unit:'击杀收益 100% · 守军 50% · 每 10 秒 +10。击退 5 个来袭目标并建设，首奖 60。',navy:'直接部署消耗泊位。船厂可持续补舰。建成海军指挥部后，按 M 指挥舰队。',air:'购买编制后自动补充战损。轰炸机在发现敌营后出击，有空闲巡逻机时调 1 架护航。',tech:'发电站增加供电，军事研究所解锁高级单位。电力不足会降低火力和生产效率。'}[id]
+   $('store-note').textContent={aid:'开局即可购买。点 M 战区地图标记炮击位置，再回到本页呼叫。继续飞行后炮弹落地。',unit:'击杀收益 100% · 守军 50% · 每 10 秒 +10。击退 5 个来袭目标并建设，首奖 60。',navy:'直接部署消耗泊位。船厂可持续补舰。建成海军指挥部后，按 M 指挥舰队。',air:'购买编制后自动补充战损。轰炸机在发现敌营后出击，有空闲巡逻机时调 1 架护航。',tech:'发电站增加供电，军事研究所解锁高级单位。电力不足会降低火力和生产效率。'}[id]
    render()
  }
  for(const id of tabs)$('tab-'+id).onclick=()=>choose(id)
  function close(){
+   if(editor.visible)editor.close()
    modal.hidden=true;clear();audio.unlock();$('flight').focus({preventScroll:true});refresh()
  }
  function open(tab){
@@ -170,6 +176,7 @@ export function commandPost(combat,scene,clear,refresh,audio){
    $('open-'+id).onclick=()=>open(id)
  }
  return {get visible(){return !modal.hidden},open,close,key(code){
+   if(editor.visible)return editor.key(code)
    const tab=code==='KeyM'?'map':code==='KeyB'?'store':null
    if(tab&&tab!==mode)open(tab)
    else if(tab||code==='Escape')close()

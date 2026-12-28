@@ -1,4 +1,4 @@
-import {contactLabels} from './contact-labels.js?v=3.8.2'
+import {contactLabels} from './contact-labels.js?v=4.0.0'
 import {qualities,perkPrice} from './upgrades.js'
 import {commandPost} from './command-post.js'
 import {unlockLevel,amplified} from './specials.js'
@@ -6,20 +6,21 @@ import {command} from './menu.js'
 import {career} from './career.js'
 import {skills} from './specials.js'
 import {planes,regions,pairs,scores,evolutions} from './campaign.js'
-import {hangar} from './hangar.js?v=3.8.2'
-import {finale} from './finale.js?v=3.8.2'
-import {drawStudy} from './upgrade-preview.js?v=3.8.2'
+import {bridge} from './bridge.js'
+import {hangar} from './hangar.js?v=4.0.0'
+import {finale} from './finale.js?v=4.0.0'
+import {drawStudy} from './upgrade-preview.js?v=4.0.0'
 import {drawMap,gridName} from './navigation.js'
 import { partNames, wingModes } from './sortie.js'
-import { difficulties, fleet } from './siege.js?v=3.8.2'
-import { preview, drawContact } from './upgrade-preview.js?v=3.8.2'
-import { createScene, DEFAULT_PARAMS } from './scene.js?v=3.8.2'
+import { difficulties, fleet } from './siege.js?v=4.0.0'
+import { preview, drawContact } from './upgrade-preview.js?v=4.0.0'
+import { createScene, DEFAULT_PARAMS } from './scene.js?v=4.0.0'
 import { createFlameLayer } from './flame-layer.js'
-import { createCombat } from './combat.js?v=3.8.2'
-import { upgradeById } from './upgrades.js?v=3.8.2'
-import { createPixelHud } from './pixel-hud.js?v=3.8.2'
+import { createCombat } from './combat.js?v=4.0.0'
+import { upgradeById } from './upgrades.js?v=4.0.0'
+import { createPixelHud } from './pixel-hud.js?v=4.0.0'
 import { createMobileControls } from './mobile-controls.js?v=1.6.3'
-import { createFlightAudio } from './flight-audio.js?v=3.8.2'
+import { createFlightAudio } from './flight-audio.js?v=4.0.0'
 import { createWeather } from './weather.js?v=1.6.3'
 import { createFlightStick } from './flight-stick.js?v=1.6.3'
 import { createFlightLifecycle } from './flight-lifecycle.js'
@@ -89,7 +90,7 @@ $('privacy-open').addEventListener('click',openPrivacy)
 $('privacy-close').addEventListener('click',()=>{policyOpen=false;$('privacy-screen').hidden=true;last=performance.now();if(!menu.visible&&!policyWasPaused&&!lifecycle.blocked)audio.unlock();root.focus({preventScroll:true})})
 combat = createCombat(scene, (event, data) => {
   if(event==='sabotage'||event==='defeated'){
-    const unlock=bay.record(data.key||data.id)
+    const unlock=''
     if(event==='sabotage')showMessage(data.text+(unlock?' · 解锁 '+unlock:''),2100)
     else if(unlock)setTimeout(()=>showMessage('战机解锁 · '+unlock),830)
     return
@@ -115,7 +116,7 @@ combat = createCombat(scene, (event, data) => {
   if(event==='wave')return
   if (event === 'over') {
     $('upgrade-screen').hidden=true
-    account.settle(combat.runId,data)
+    account.settle(combat.runId,data);ops.finish(data)
     $('earned').textContent='研发点 +'+account.paid+'　/　余额 '+account.points+'　/　金币 '+(data.earnedCoins||0)+(!account.saved?' · 仅本次有效':'')
     const panel=$('result-screen')
     panel.querySelector('h1').textContent=data.won?'总基地已摧毁 · 胜利':data.baseLost?'我方基地失守':data.crash?'撞击坠毁':'本次出击结束'
@@ -127,7 +128,7 @@ combat = createCombat(scene, (event, data) => {
     debrief(data)
     const result=()=>{$('result-screen').hidden=false;updateReviveButton()}
     if(data.won){
-      bay.record('win')
+
       $('final-detail').textContent=regions[data.region].name+' · '+planes[data.plane].name+' · 摧毁设施 '+data.destroyed.length+'/9 · '+$('final-detail').textContent
       finale($('finale'),data.region,k=>audio.play(k),result,data.phase)
     }else result()
@@ -284,7 +285,7 @@ function renderSortie(s){
   $('wallet-now').textContent='◆ '+s.coins
   $('map-hint').textContent=s.raidCount?'来袭 '+s.raidCount+' · M':'战区地图 M'
   $('open-map').classList.toggle('danger',s.baseAlert>0||s.raidCount>0)
-  const tagLine=[s.strikeCount?'反攻编队 ×'+s.strikeCount:'',s.docked?'停机维修':s.inHarbor?'维修区':'',s.navalThreat?'来袭舰艇 ×'+s.navalThreat:'',s.region===2&&s.elapsed%22>14?'沙暴干扰':'',s.bossActive?s.boss+' '+s.phase+'/3'+(s.linkShield>0?' · 盾 '+Math.ceil(s.linkShield):''):'',current?(current.type==='hq'?'主指挥中心':current.name)+' '+Math.ceil(current.hp):'',s.phaseShield>0?'相位无敌':''].filter(Boolean).join(' ｜ ')
+  const tagLine=[s.windowEnd>s.elapsed?'出击窗口 '+Math.ceil(s.windowEnd-s.elapsed)+'s · 敌侦测 −28%':'',s.war&&s.elapsed<7?'敌指挥官 · '+s.war.title+' / '+s.war.style:'',s.log?.length&&s.elapsed-s.log.at(-1).at<1.6?'受击 · '+s.lastHit:'',s.strikeCount?'反攻编队 ×'+s.strikeCount:'',s.docked?'停机维修':s.inHarbor?'维修区':'',s.navalThreat?'来袭舰艇 ×'+s.navalThreat:'',s.region===2&&s.elapsed%22>14?'沙暴干扰':'',s.bossActive?s.boss+' '+s.phase+'/3'+(s.linkShield>0?' · 盾 '+Math.ceil(s.linkShield):''):'',current?(current.type==='hq'?'主指挥中心':current.name)+' '+Math.ceil(current.hp):'',s.phaseShield>0?'相位无敌':''].filter(Boolean).join(' ｜ ')
   if($('battle-status').textContent!==tagLine)$('battle-status').textContent=tagLine
   const distance=mark?Math.round(Math.hypot(mark.x-p.x,mark.y-p.y)):0
   const edge=$('edge-message')
@@ -331,18 +332,18 @@ function updateCombatHud(){
   const aim=$('aim-readout')
   aim.hidden=!s.aiming
   if(s.aiming)aim.textContent=s.lockCount?'锁定 '+s.lockName+' ×'+s.lockCount+' · 松开发射':'瞄准中 · 无锁定时直射'
-  const label=t.dashLeft>0?'冲刺中':t.dashCD>0?'冷却 '+(Math.ceil(t.dashCD*10)/10).toFixed(1)+'s':touchScreen?'冲刺':'冲刺　E'
+  const label=t.dashLeft>0?'冲刺中':t.dashCD>0?'冷却 '+(Math.ceil(t.dashCD*10)/10).toFixed(1)+'s':touchScreen?'冲刺':'冲刺　'+ops.label('KeyE')
   if(dash.textContent!==label)dash.textContent=label
   dash.disabled=t.dashCD>0
   dash.style.setProperty('--ready',(100-(s.ranks.overclock?40:20)*t.dashCD)+'%')
-  const skill=skills[s.plane],button=$('activate')
+  const skill=s.pilot?.alt&&s.pilot.level>=10?{...skills[s.plane],name:'折跃屏障',detail:'短时免伤与区域干扰'}:skills[s.plane],button=$('activate')
   if(button.dataset.plane!==String(s.plane)){
     drawStudy(button.querySelector('canvas'),skill.model,skill.model)
     button.dataset.plane=s.plane;button.title=skill.detail
   }
   const locked=s.level<unlockLevel,active=s.skillTime>0,ready=!locked&&s.cooldown<=0
   const note=locked?'Lv.3 解锁':active?'生效 '+s.skillTime.toFixed(1)+'s':s.ambush>0?'伏击 '+s.ambush.toFixed(1)+'s':ready?skill.name:Math.ceil(s.cooldown)+' s'
-  const line=(touchScreen||locked?'':'Q　')+note
+  const line=(touchScreen||locked?'':ops.label('KeyQ')+'　')+note
   if(button.querySelector('span').textContent!==line){
     button.querySelector('span').textContent=line
     button.setAttribute('aria-label',skill.name+' '+note)
@@ -406,7 +407,8 @@ function updateOutputs() {
   }
 }
 function applyPreset(name) {
-  Object.assign(params, presetValues[name]); saveFlightPrefs(); scene.setParams(params); paintSettings(); layout(); setViewLabel()
+  const terrain=combat.state.active?{land:params.land,seed:params.seed}:{}
+  Object.assign(params, presetValues[name],terrain); saveFlightPrefs(); scene.setParams(params); paintSettings(); layout(); setViewLabel()
   settings.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('selected', b.dataset.preset === name))
   if (name === 'reference') showMessage('已恢复原版飞行参数')
   else showMessage(name === 'sunset' ? '落日巡航涂装已载入' : '夜间编队涂装已载入')
@@ -444,7 +446,7 @@ function drawRadar(){
 }
 function tick(now) {
   const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now
-  if(post.visible)return
+  if(post.visible||ops.visible)return
   if(menu?.visible){
     if(!bay.shown&&settings.hidden&&!policyOpen&&!lifecycle.blocked){
       if(!image)panorama()
@@ -493,6 +495,7 @@ function tick(now) {
     }
     ctx.restore()
   }
+  ops.capture(state)
   const flames = scene.flames
   if (flames.count && !flameGpu && !flameFailed) {
     flameGpu = createFlameLayer(flame)
@@ -533,17 +536,20 @@ function showDifficulty(){
 showDifficulty()
 difficulty.addEventListener('change',()=>{showDifficulty();try{localStorage.setItem('aces-strength',difficulty.value)}catch{}})
 $('wing-mode').addEventListener('click',()=>{combat.cycleWing();root.focus({preventScroll:true})})
-function setCombat(value) {
+function setCombat(value,checkpoint=null) {
   if(adBusy)return
   if(post.visible)post.close()
   if(value&&menu?.visible)leaveHome()
   resumeAfterReward=false
   clearInputs();$('upgrade-screen').hidden=true
   if (value && !combat.state.active) {
-    params.view='top';scene.setParams(params);setViewLabel()
+    for(const el of settings.querySelectorAll('[data-param=land],[data-param=seed]')){el.disabled=true;el.title='请在出击前调整地形'}
+    params.view=checkpoint?.settings.view||'top';scene.setParams(params);setViewLabel()
     clearTimeout(showMessage.timer);$('message').classList.remove('visible')
-    contacts.length=0;activeContact=null;combat.start(difficulty.value,bay.plane,bay.map,bay.kit,account.ranks);last=performance.now()
-    if(bay.map===7)weather.setMode('storm')
+    contacts.length=0;activeContact=null;combat.start(difficulty.value,checkpoint?.S.plane??bay.plane,checkpoint?.S.region??bay.map,checkpoint?null:bay.kit,account.ranks,checkpoint?.S.pilot||bay.pilot(),checkpoint);last=performance.now()
+    if(combat.state.region===7)weather.setMode('storm')
+    ops.begin(checkpoint)
+    if(combat.state.selecting)renderUpgrade()
     $('hangar-toggle').textContent='选目标'; combatHud.hidden = false; $('radar-wrap').hidden = false;root.classList.add('in-combat')
     rewardedAds.prepare()
     $('mode-label').textContent = '海岛飞行队 / 空战'; $('combat-toggle').innerHTML = '退出空战 <span>C</span>'
@@ -551,8 +557,10 @@ function setCombat(value) {
     hint.textContent=flightHint()
     revealHint(); $('result-screen').hidden = true
   } else if (!value && combat.state.active) {
-    $('hangar-toggle').textContent='机库选图';weather.setMode($('weather-mode').value)
-    combat.stop(); combatHud.hidden = true; $('radar-wrap').hidden = true; $('result-screen').hidden = true;root.classList.remove('in-combat')
+    $('hangar-toggle').textContent='机库选图';ops.save();weather.setMode($('weather-mode').value)
+    combat.stop()
+    for(const el of settings.querySelectorAll('[data-param=land],[data-param=seed]')){el.disabled=false;el.title=''}
+    combatHud.hidden = true; $('radar-wrap').hidden = true; $('result-screen').hidden = true;root.classList.remove('in-combat')
     $('passive-panel').hidden=true
     $('mode-label').textContent = '海岛飞行队 / 自由飞行'; $('combat-toggle').innerHTML = '开始空战 <span>C</span>'
     hint.textContent=flightHint(); revealHint(); showMessage('返回自由飞行')
@@ -578,7 +586,7 @@ function setPaused(value) { if(!combat||combat.state.selecting||combat.state.ove
 const FLY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ShiftLeft: 'boost', ShiftRight: 'boost' }
 window.addEventListener('keydown', e => {
   if(!$('finale').hidden){if(['Enter','Escape','Space'].includes(e.code))$('finale').click();e.preventDefault();return}
-  if(post.visible){if(!e.repeat)post.key(e.code);return}
+  if(post.visible){if(!e.repeat)post.key(e.code==='KeyR'?e.code:ops.code(e.code));return}
   if(bay.shown){if(e.code==='Escape'||e.code==='KeyG')bay.close();return}
   if(adBusy){e.preventDefault();return}
   if(policyOpen){if(e.code==='Escape')$('privacy-close').click();return}
@@ -590,24 +598,25 @@ window.addEventListener('keydown', e => {
   if (!settings.hidden) return
   if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
-  if(!paused&&(e.code==='KeyM'||e.code==='KeyB'))post.open(e.code==='KeyM'?'map':'store')
-  else if(e.code==='KeyG'&&!paused)bay.open()
-  else if(e.code==='KeyT')bay.cycle()
-  else if (e.code === 'Space') toggleView()
-  else if (e.code === 'KeyE') triggerDash()
-  else if (e.code === 'KeyQ') triggerSpecial()
-  else if (e.code === 'KeyV') combat.cycleWing()
-  else if (e.code === 'KeyC') setCombat(!combat.state.active)
-  else if (e.code === 'KeyP' || e.code === 'Escape') setPaused(!paused)
-  else if(e.code==='KeyF'&&canFly()&&combat.state.repairSite){if(!e.repeat)$('land').click()}
-  else if (e.code === 'KeyF') document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.()
-  else if (e.code === 'KeyH') { hiddenUi = !hiddenUi; root.classList.toggle('ui-hidden', hiddenUi) }
-  else if (e.code === 'Enter' && combat.state.over) $('restart').click()
-  if (FLY[e.code]) keys.add(e.code)
+  const code=ops.code(e.code)
+  if(!paused&&(code==='KeyM'||code==='KeyB'))post.open(code==='KeyM'?'map':'store')
+  else if(code==='KeyG'&&!paused)bay.open()
+  else if(code==='KeyT')bay.cycle()
+  else if (code === 'Space') toggleView()
+  else if (code === 'KeyE') triggerDash()
+  else if (code === 'KeyQ') triggerSpecial()
+  else if (code === 'KeyV') combat.cycleWing()
+  else if (code === 'KeyC') setCombat(!combat.state.active)
+  else if (code === 'KeyP' || code === 'Escape') setPaused(!paused)
+  else if(code==='KeyF'&&canFly()&&combat.state.repairSite){if(!e.repeat)$('land').click()}
+  else if (code === 'KeyF') document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen?.()
+  else if (code === 'KeyH') { hiddenUi = !hiddenUi; root.classList.toggle('ui-hidden', hiddenUi) }
+  else if (code === 'Enter' && combat.state.over) $('restart').click()
+  if (FLY[code]) keys.add(code)
   revealHint()
 })
 window.addEventListener('keyup', e => {
-  keys.delete(e.code)
+  keys.delete(ops.code(e.code))
 })
 function aimPosition(e){
   const p=mobile.coordinates(e.clientX,e.clientY)
@@ -620,11 +629,11 @@ function pointerPosition(e){
 }
 root.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') root.focus({preventScroll:true}) })
 root.addEventListener('pointermove', e => {
-  if (post.visible || bay.shown || e.target.closest('.ui') || paused || lifecycle.blocked || policyOpen || combat.state.selecting || combat.state.over) return
+  if (ops.visible || post.visible || bay.shown || e.target.closest('.ui') || paused || lifecycle.blocked || policyOpen || combat.state.selecting || combat.state.over) return
   pointerPosition(e)
 })
 root.addEventListener('pointerdown', e => {
-  if (post.visible || bay.shown || e.target.closest('.ui') || paused || combat.state.selecting || combat.state.over) return
+  if (ops.visible || post.visible || bay.shown || e.target.closest('.ui') || paused || combat.state.selecting || combat.state.over) return
   root.focus({preventScroll:true})
   if (e.pointerType === 'touch') {
     pointerPosition(e)
@@ -646,7 +655,7 @@ root.addEventListener('pointerup', e => {
 })
 root.addEventListener('pointercancel', () => {clearInputs();controls.touchId=undefined})
 function canFly(){
-  return !menu.visible&&!post.visible&&!bay.shown&&!paused&&!lifecycle.blocked&&!policyOpen&&settings.hidden&&!combat.state.selecting&&!combat.state.over
+  return !ops.visible&&!menu.visible&&!post.visible&&!bay.shown&&!paused&&!lifecycle.blocked&&!policyOpen&&settings.hidden&&!combat.state.selecting&&!combat.state.over
 }
 function triggerDash(){
   if(canFly()&&scene.dash()){audio.play('sonic');if(combat.state.active)updateCombatHud()}
@@ -729,6 +738,10 @@ function returnHome(lab=false){
 }
 menu=command({account,bay,fly:()=>{leaveHome();revealHint()},settings:()=>{settings.hidden=false},
  launch:()=>{setCombat(true);if(touchScreen)mobile.landscape()}})
+const ops=bridge({bay,menu,combat,params,weather,world,clear:clearInputs,start:d=>setCombat(true,d),notify:showMessage,quality:i=>{
+  Object.assign(params,{pixelSize:4-i,shadow:i>0,clouds:[0,.25,.45][i],flameStyle:i?'realistic':'pixel'})
+  saveFlightPrefs();scene.setParams(params);paintSettings();layout()
+}})
 $('main-toggle').onclick=()=>returnHome()
 $('result-home').onclick=()=>returnHome(true)
 $('pause-home').onclick=()=>returnHome()

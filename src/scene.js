@@ -1,14 +1,15 @@
 import {hull} from './ocean.js'
+import {assemble,hardware,breach} from './foundry.js'
 import {axes,modelScale} from './hulls.js'
 import {specialFX} from './skill-effects.js'
 import {fieldEffects} from './field-effects.js'
 import {relief,swell,veins,lightTable} from './terrain-light.js'
 import {HQ_SCALE,MAIN_DECK} from './battle-scale.js'
-import {drawParticles} from './particles.js?v=3.8.2'
-import {tips} from './player-fleet.js?v=3.8.2'
-import {structures,sizes} from './fortress.js?v=3.8.2'
+import {drawParticles} from './particles.js?v=4.0.0'
+import {tips} from './player-fleet.js?v=4.0.0'
+import {structures,sizes} from './fortress.js?v=4.0.0'
 import {paintMap} from './campaign.js'
-import {prototypeRows,mountSpecial} from './arsenal.js?v=3.8.2'
+import {prototypeRows,mountSpecial} from './arsenal.js?v=4.0.0'
 // Sprite-stack fighter scene — a small software renderer.
 //
 // Everything is drawn into one low-resolution pixel buffer, the way the technique works:
@@ -19,8 +20,8 @@ import {prototypeRows,mountSpecial} from './arsenal.js?v=3.8.2'
 // Two views share one camera: the overhead sprite-stack view, and a chase view from behind
 // the jet. The camera slides between them, so the switch is a single continuous move.
 import { fittedSlices, smokePoints } from './hardpoints.js'
-import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
-import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
+import { UNIT_MODELS } from './unit-models.js?v=4.0.0'
+import { buildVoxelMesh } from './voxel-mesh.js?v=4.0.0'
 import { drawVoxelMesh } from './voxel-renderer.js'
 const silhouettes=new Map()
 function footprint(id){
@@ -46,7 +47,7 @@ import {
   JET_W, JET_L, JET_H, JET_PALETTE, decodeJet,
   JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_ENGINE_R, JET_NOZZLE_K,
   JET_WINGTIP_A, JET_WINGTIP_K, JET_WINGTIP_Y,
-} from './jet-model.js?v=3.8.2'
+} from './jet-model.js?v=4.0.0'
 import { buildCockpit, drawCockpit } from './cockpit.js'
 export const DEFAULT_PARAMS = {
   speed: 92,
@@ -258,7 +259,7 @@ export function createScene(initial) {
     if(N!==size){N=size;NM=N-1;NSHIFT=large?12:11;heightMap=new Uint8Array(N*N);matMap=new Uint8Array(N*N)}
     territory=id;aircraftSpec=plane
     rebuildPalettes()
-    if(changed){worldDirty=0;buildWorld()}
+    if(changed||worldDirty>0){worldDirty=0;reseat=false;buildWorld()}
   }
   // ── the jet's slices as lists of voxels
   const slices = decodeJet(initial.stockModel !== true)
@@ -431,18 +432,18 @@ export function createScene(initial) {
   function prepareField(a){
     if(!landCopy)landCopy=[heightMap.slice(),matMap.slice()]
     fields.push(a)
-    const main=a.type==='hq',length=main?115*HQ_SCALE:a.type==='base5'?92:a.type==='base3'?74:a.hitRadius+6
-    const width=main?80*HQ_SCALE:a.hitRadius+9,sn=Math.sin(a.yaw),cs=Math.cos(a.yaw)
+    const port=a.type==='harbor',main=a.type==='hq',length=port?339:main?115*HQ_SCALE:a.type==='base5'?92:a.type==='base3'||a.model==='base3'?74:a.hitRadius+6
+    const width=port?339:main?80*HQ_SCALE:a.hitRadius+9,sn=Math.sin(a.yaw),cs=Math.cos(a.yaw)
     const radius=Math.ceil(Math.hypot(width,length)+23)
     for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++){
       const u=Math.abs(x*cs+y*sn)-width,v=Math.abs(x*sn-y*cs)-length
-      const edge=Math.max(u,v,(u+v+7)*.72)
+      const edge=port?Math.hypot(x,y)-331+Math.sin(x*.037)*4+Math.cos(y*.064)*4:Math.max(u,v,(u+v+7)*.72)
       const k=terrainIndex(a.x+x,a.y+y)
       const n=edge+Math.sin(x*.14+y*.09)*2+Math.cos(y*.35)*1.5
       if(n>16)continue
       const f=clamp((n-3)/13,0,1)
       heightMap[k]=Math.round(4*(1-f)+heightMap[k]*f)
-      if(n<11)matMap[k]=n>7?5:hash8(k)<30?7:6
+      if(n<11)matMap[k]=n>7?5:port&&n<-22&&Math.hypot(x,y)<298&&(Math.abs(x)%80<6||Math.abs(y)%80<6)?12:hash8(k)<30?7:6
     }
   }
   function clearFields(){
@@ -1299,8 +1300,10 @@ export function createScene(initial) {
     const Cx = vCx
     const Cy = vCy
     const A = cam.alt
-    const bx = cam.x - Math.floor(cam.x / N) * N + N * 2
-    const by = cam.y - Math.floor(cam.y / N) * N + N * 2
+    // Wrap in world metres. N counts samples, not metres on an 8192 m battlefield.
+    const span=N<<cellShift
+    const bx = cam.x - Math.floor(cam.x / span) * span + span * 2
+    const by = cam.y - Math.floor(cam.y / span) * span + span * 2
     const rankMax = Math.round(clamp(p.clouds+weatherCover, 0, 1) * 16)
     const cloudsOn = rankMax > 0
     const cdx = (time * 7) % NC
@@ -1771,6 +1774,15 @@ export function createScene(initial) {
       return b > litAt ? jetPalLit : b < dimAt ? jetPalDim : jetPal
     }
     const tintEnemy = (source) => {
+      if(index===0&&combatFlight?.pilot?.level>=5){
+        const paint=combatFlight.pilot.level>=30?[255,192,44]:[[49,232,253],[238,90,36],[230,175,45],[188,122,251],[94,244,185],[253,86,101],[110,215,253],[248,238,187]][combatFlight.plane]
+        const coated=new Uint32Array(source)
+        for(const [i,,,,family] of JET_PALETTE)if(family===1){
+          const col=source[i],gain=Math.max(.24,Math.max(col&255,col>>>8&255,col>>>16&255)/255)
+          coated[i]=pack(paint[0]*gain,paint[1]*gain,paint[2]*gain)
+        }
+        return coated
+      }
       if (!j.hostile && j.type !== 'ally') return source
       const result = new Uint32Array(source)
       for (const row of JET_PALETTE) {
@@ -2156,14 +2168,47 @@ export function createScene(initial) {
       if(j.jamRadius)drawJammingRange(j)
     }
   }
+  function hardwareAt(j,key,x,f,z,yaw,m,pitch=0){
+    const a=axes(j),size=j===jets[0]?jetSize():modelScale(j,jetSize())
+    const at={x:j.x+(x*a.rx+f*a.fx+z*a.ux)*size,y:j.y+(x*a.ry+f*a.fy+z*a.uy)*size,z:j.z+(x*a.rz+f*a.fz+z*a.uz)*size}
+    const b=axes({yaw:(j.yaw||0)+yaw,roll:j.roll,pitch:(j.pitch||0)+pitch})
+    const view={x:cam.x,y:cam.y,z:cam.alt,cos:vCos,sin:vSin,q:vQ,scale:vS,tan:vTan,cx:vCx,cy:vCy}
+    const mesh=combatMeshes['@'+key]??=buildVoxelMesh(hardware(key))
+    combatFaces+=drawVoxelMesh(mesh,at,[[b.rx,b.ry,b.rz],[-b.fx,-b.fy,-b.fz],[b.ux,b.uy,b.uz]],size*m,view,fb,zbuf,W,H,[-sunX,-sunY,1.1],p.timeOfDay==='night')
+  }
   function drawUnitProp(j) {
-    const id=j.model||j.kind,mesh=combatMesh(id)
+    const id=j.model||j.kind
+    let mesh=combatMesh(id)
+    if(j.type==='boss'&&structures[id]&&j.hp<j.maxHp*.6){
+      const stage=j.hp<j.maxHp*.28?2:1
+      mesh=combatMeshes[id+'breach'+stage]??=buildVoxelMesh(breach(structures[id],stage))
+    }
+    if(j.tier&&structures[id]){
+      const wound=j.hp<j.maxHp*.33?2:j.hp<j.maxHp*.66?1:0
+      const badge=combatFlight?.pilot?.rank>=2?1:0
+      const key=[id,j.tier,wound,badge].join('-')
+      mesh=combatMeshes[key]??=buildVoxelMesh(assemble(id,structures[id],j.tier,wound,badge,true))
+    }
     if(!mesh||j.dead)return
     const ax=axes({...j,yaw:j.yaw||0,pitch:j.pitch||0,roll:j.roll||0})
     const basis=[[ax.rx,ax.ry,ax.rz],[-ax.fx,-ax.fy,-ax.fz],[ax.ux,ax.uy,ax.uz]]
+    if(j.tier&&j.built!=null)basis[2]=basis[2].map(v=>v*clamp((combatFlight.elapsed-j.built)*.55,.08,1))
     const size=modelScale(j,jetSize())
     const view={x:cam.x,y:cam.y,z:cam.alt,cos:vCos,sin:vSin,q:vQ,scale:vS,tan:vTan,cx:vCx,cy:vCy},light=[-sunX,-sunY,1.1]
     combatFaces+=drawVoxelMesh(mesh,j,basis,size,view,fb,zbuf,W,H,light,p.timeOfDay==='night')
+    if(combatFlight?.fieldSize&&!j.decor&&Math.hypot(j.x-jets[0].x,j.y-jets[0].y)<900){
+      const t=combatFlight.elapsed
+      if(j.type==='harbor')for(const side of [-1,1]){
+        hardwareAt(j,side<0?'repairVan':'truck',side*15,side*(t*8%75-37),6.3,side<0?Math.PI:0,.82)
+      }
+      if(j.type==='sensorBlue'&&j.tier===2)hardwareAt(j,'array',0,0,22,t*1.8,1)
+      if(j.marine&&!['sub','blueSub'].includes(id)){
+        const len=hull(j)[0]/size
+        if(id==='carrier'||j.type==='boss'){
+          for(const side of [-1,1])for(const row of [-1,1])hardwareAt(j,'deckJet',side*10,row*13,13,.2*side,.83)
+        }else for(const side of [-1,1])hardwareAt(j,'mount',0,side*len*.58,10,Math.sin(t*.65)*1.45+(side<0?Math.PI:0),.88)
+      }
+    }
     if(id==='heli'){
       const a=time*14,c=Math.cos(a),s=Math.sin(a)
       const [right,back,up]=basis
@@ -2211,6 +2256,65 @@ export function createScene(initial) {
     function plot(x,y,z,col,size,cap=6,bias=0){
       if(project(x,y,z)&&prX>=-cap&&prX<W+cap&&prY>=-cap&&prY<H+cap)
         dot(prX,prY,prV-bias,col,Math.min(cap,Math.max(0,Math.round(size*prM))))
+    }
+    if(combatFlight?.fieldSize){
+      const t=combatFlight.elapsed,cold=pack(97,252,235),white=pack(229,249,255),gold=pack(255,179,47),fire=pack(255,94,22),iron=pack(46,64,78)
+      const place=(j,sc)=>{
+        const a=axes(j)
+        return (x,f,z,col,r=1,b=2)=>plot(j.x+(x*a.rx+f*a.fx+z*a.ux)*sc,j.y+(x*a.ry+f*a.fy+z*a.uy)*sc,j.z+(x*a.rz+f*a.fz+z*a.uz)*sc,col,r,4,b)
+      }
+      if(vK<.75){
+        const j=jets[0],mark=place(j,jetSize()),level=combatFlight.pilot?.level||0
+        for(const s of [-1,1]){
+          hardwareAt(j,'flap',s*11,-9,1,0,.85,clamp(j.roll*s*1.5,-.85,.85))
+          if(combatFlight.docked||j.z<40)hardwareAt(j,'landing',s*4,-4,-1,0,1)
+          if(level>=5)for(let k=0;k<9;k++)mark(s*(3+k),8-k*1.55,3,level>=30?gold:cold,.8)
+          if(combatFlight.docked||j.z<40)for(let k=0;k<6;k++)mark(4*s,-4,-k,k<4?white:iron,1.4)
+          if(combatFlight.firing&&Math.floor(t*24)%3===1)for(let k=0;k<9;k++)mark(3*s,17+k,1,k<3?white:gold,1.7-k*.15)
+        }
+      }
+      for(const a of combatActors){
+        if(a.masked||a.dead||Math.hypot(a.x-jets[0].x,a.y-jets[0].y)>930)continue
+        const draw=place(a,modelScale(a,jetSize()))
+        if(a.type==='harbor'||a.model==='strip'){
+          const home=a.type==='harbor'
+          for(const s of [-1,1])for(let i=-9;i<=9;i++)
+            draw(s*(home?34:7),i*5,home?6:4,(i+Math.floor(t*6))%5?home?cold:fire:white,1.1)
+        }
+        if(a.tier&&a.built!=null&&t-a.built<2){
+          const z=(t-a.built)*14
+          for(let i=-18;i<=18;i+=2)for(const s of [-1,1]){
+            draw(i,18*s,z,cold,1.1);draw(18*s,i,z,white,1)
+          }
+        }
+        if(a.hostile&&!a.marine&&!a.ground&&a.type!=='boss'&&a.id!=null){
+          const col=[fire,gold,white,pack(211,93,224),pack(255,133,42),pack(237,255,117)][combatFlight.commander||0]
+          const digits=[31599,11415,29671,29647,23497,31183,31215,29257,31727,31695]
+          const stencil=digits[Math.abs(a.id)%10]
+          for(let i=0;i<15;i++){
+            const x=i%3,y=Math.floor(i/3)
+            if(stencil&(1<<(14-i)))draw(-11+x,-2-y,2.5,white,.53,6)
+            if(!x)draw(7+y,-4-Math.abs(2-y),2.6,col,.75,6)
+          }
+          draw(9,-5,3,fire,1,6)
+        }
+        if(a.type==='boss'&&a.hp<a.maxHp*.6){
+          for(let k=0;k<40;k++){
+            const u=t*2+k*.157
+            draw(Math.cos(u)*8,Math.sin(u)*8,22,k%4===0?gold:iron,2)
+            draw(Math.cos(u)*4,Math.sin(u)*4,23,k%3?fire:white,1.2)
+          }
+        }
+        if(a.ruin&&a.at!=null){
+          const age=t-a.at
+          for(let k=0;k<58;k++){
+            const u=k*2.399,v=Math.sqrt(k)*3.4
+            plot(a.x+v*Math.cos(u),a.y+v*Math.sin(u),a.oil?.8:a.z+.4,k%7===0?iron:pack(30,39,46),k%7?2.4:3.4)
+            const m=age-.018*k
+            if(m>0&&m<1.6)plot(a.x+m*v*Math.cos(u),a.y+m*v*Math.sin(u),a.z+Math.max(0,44*m-30*m*m),m<.55?k%2?gold:fire:iron,1.9)
+          }
+        }
+      }
     }
     if(burst>.02&&vK<.82){
       const j=jets[0],ax=axes(j),scale=jetSize()
@@ -2620,7 +2724,13 @@ export function createScene(initial) {
       return { x: j.x, y: j.y, z: j.z, yaw: j.yaw, pitch: j.pitch, roll: j.roll,
         levelFlight:levelFlight(),speed: speedNow, energy, boost, dashLeft,dashCD,headingCamera:vYaw,turn: j.yawRate / Math.max(.1, p.agility), time }
     },
+    flightSave(){return {jet:{...jets[0]},cam:{...cam},follow:{...follow},time,energy,speedNow,boost,dashLeft,dashCD,burst}},
+    flightLoad(d){
+      Object.assign(jets[0],d.jet);Object.assign(cam,d.cam);Object.assign(follow,d.follow)
+      ;({time,energy,speedNow,boost,dashLeft,dashCD,burst}=d);syncWingmen()
+    },
     groundAt,
+    blocksHull(x,y){const i=terrainIndex(x,y);return matMap[i]>=4||heightMap[i]>0},
     isLand(x,y) { return matMap[terrainIndex(x,y)]>=4 },
     restart(start) { resetFlight(start); syncWingmen() },
     setParams,

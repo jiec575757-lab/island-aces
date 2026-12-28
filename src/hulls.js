@@ -1,7 +1,7 @@
-import {structures,sizes} from './fortress.js?v=3.8.2'
-import {UNIT_MODELS,UNIT_STYLES} from './unit-models.js?v=3.8.2'
-import {planeVoxels} from './arsenal.js?v=3.8.2'
-import {JET_PIVOT_Y} from './jet-model.js?v=3.8.2'
+import {structures,sizes} from './fortress.js?v=4.0.0'
+import {UNIT_MODELS,UNIT_STYLES} from './unit-models.js?v=4.0.0'
+import {planeVoxels} from './arsenal.js?v=4.0.0'
+import {JET_PIVOT_Y} from './jet-model.js?v=4.0.0'
 
 // Renderer and collision bodies must use the same local axes and model scales.
 export function modelScale(j,scale=1){

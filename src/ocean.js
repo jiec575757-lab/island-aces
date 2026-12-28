@@ -10,11 +10,15 @@ export const hull=a=>hulls[a.model||a.type]||a.water||[56,18]
 export function afloat(scene,x,y,yaw,water,bounded=true){
  if(!Number.isFinite(x+y+yaw))return false
  const step=scene.terrainStep||2
- const margin=.71*step+1.5,L=water[0]+margin,B=water[1]+margin
+ const margin=.71*step+6,L=water[0]+margin,B=water[1]+margin
  const sn=Math.sin(yaw),cs=Math.cos(yaw)
  const dx=Math.abs(sn)*L+Math.abs(cs)*B,dy=Math.abs(cs)*L+Math.abs(sn)*B
  if(bounded&&(x<dx||y<dy||x+dx>8192||y+dy>8192))return false
  if(!scene.isLand)return true
+ if(scene.moorings)for(const site of scene.moorings){
+   const a=x-site.x,b=y-site.y
+   if(Math.abs(a*sn-b*cs)<L+site.r&&Math.abs(a*cs+b*sn)<B+site.r)return false
+ }
  if(scene.isLand(x,y)||scene.isLand(x+sn*L,y-cs*L)||scene.isLand(x-sn*L,y+cs*L))return false
  const sa=Math.abs(sn)>1e-8,ca=Math.abs(cs)>1e-8
  const spanX=sa?L/Math.abs(sn):Infinity,spanY=ca?B/Math.abs(cs):Infinity
@@ -24,7 +28,7 @@ export function afloat(scene,x,y,yaw,water,bounded=true){
    const u=sa?cs*r/sn:0,t=ca?-sn*r/cs:0
    const left=x+Math.max(u-spanX,t-spanY),right=x+Math.min(u+spanX,t+spanY)
    for(let h=Math.ceil((left-step/2)/step)*step+step/2;h<=right;h+=step)
-     if(scene.isLand(h,v))return false
+     if(scene.blocksHull?scene.blocksHull(h,v):scene.isLand(h,v))return false
  }
  return true
 }

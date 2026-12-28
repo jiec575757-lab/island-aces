@@ -1,4 +1,4 @@
-import {petrel} from './player-fleet.js?v=3.8.2'
+import {petrel} from './player-fleet.js?v=4.0.0'
 // Sprite stack of the fighter jet: 13 horizontal slices of 34×46 px, cut from the
 // four-view pixel art (top / side / front / back). Slice 0 is the belly, slice 12 the fin tips.
 // Each voxel is a palette index; 0 is empty. Data is run-length encoded (count, index) → base64.

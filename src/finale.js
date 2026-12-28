@@ -1,5 +1,5 @@
-import {structures} from './fortress.js?v=3.8.2'
-import {buildVoxelMesh} from './voxel-mesh.js?v=3.8.2'
+import {structures} from './fortress.js?v=4.0.0'
+import {buildVoxelMesh} from './voxel-mesh.js?v=4.0.0'
 import {drawVoxelMesh} from './voxel-renderer.js'
 // Render a short independent view of the falling sections after the combat simulation stops.
 export function finale(canvas,id,sound,done,phase=3){

@@ -1,6 +1,6 @@
-import {airframe} from './player-fleet.js?v=3.8.2'
+import {airframe} from './player-fleet.js?v=4.0.0'
 import {planes} from './campaign.js'
-import {JET_PALETTE,decodeJet,JET_PIVOT_K} from './jet-model.js?v=3.8.2'
+import {JET_PALETTE,decodeJet,JET_PIVOT_K} from './jet-model.js?v=4.0.0'
 import {fittedSlices} from './hardpoints.js'
 const palette=new Map(JET_PALETTE.map(([n,r,g,b])=>[n,[r,g,b]]))
 export function prototypeRows(base,flight,pivot){

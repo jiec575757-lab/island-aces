@@ -1,9 +1,9 @@
-import { UNIT_MODELS } from './unit-models.js?v=3.8.2'
-import { buildVoxelMesh } from './voxel-mesh.js?v=3.8.2'
+import { UNIT_MODELS } from './unit-models.js?v=4.0.0'
+import { buildVoxelMesh } from './voxel-mesh.js?v=4.0.0'
 import { drawVoxelMesh } from './voxel-renderer.js'
 import { UPGRADES } from './upgrades.js'
-import { UPGRADE_PARTS } from './upgrade-models.js?v=3.8.2'
-import { drawUpgrade } from './upgrade-preview.js?v=3.8.2'
+import { UPGRADE_PARTS } from './upgrade-models.js?v=4.0.0'
+import { drawUpgrade } from './upgrade-preview.js?v=4.0.0'
 let gearRotated=false
 const gear=document.querySelector('#gear-gallery')
 UPGRADES.forEach(({id,name,number},i)=>{

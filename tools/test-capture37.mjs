@@ -71,6 +71,9 @@ for(let j=0;j<3600;j++){
  if(s.over)throw Error('unexpected end at '+s.elapsed+' '+s.crash+' '+s.lastHit)
  if(j%60===0)scene.restart({x:h.x,y:h.y,yaw:h.yaw})
  if(j%10===0)for(const e of c.targets)if(e.hostile&&!e.ground&&!e.marine&&e.raid)e.shot=0
+ // Percentage collision damage scales with max HP. Refill the observer for this naval soak only.
+ const live=c.checkpoint().S
+ live.hp=live.maxHp
  h.hp=h.maxHp=1e6
  scene.step(.05);c.step(.05)
  while(c.state.selecting)c.skipUpgrade()
